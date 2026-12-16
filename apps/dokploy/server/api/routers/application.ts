@@ -1,24 +1,30 @@
 import {
+	assertPreviewMatchesAuthSettings,
+	assertServiceCredentialAccess,
 	clearOldDeployments,
 	createApplication,
 	createDomain,
 	deleteAllMiddlewares,
+	disableHighAvailability,
+	enableHighAvailability,
 	findApplicationById,
 	findEnvironmentById,
 	findPreviewDeploymentsByApplicationId,
 	findProjectById,
 	generateTraefikMeDomain,
 	getAccessibleServerIds,
-	getApplicationStats,
 	getContainerLogs,
+	getForwardAuthSettings,
+	getHighAvailabilityReplicas,
+	getHighAvailabilityStatus,
 	getWebServerSettings,
 	IS_CLOUD,
 	mechanizeDockerContainer,
 	readConfig,
 	readRemoteConfig,
+	rebalanceHighAvailability,
 	removeDeployments,
 	removeDirectoryCode,
-	removeMonitoringDirectory,
 	removePreviewDeployment,
 	removeService,
 	removeTraefikConfig,
@@ -37,10 +43,17 @@ import { db } from "@dokploy/server/db";
 import { canEditDeployGitSource } from "@dokploy/server/services/git-provider";
 import {
 	addNewService,
+	assertNoTraefikLabels,
+	checkEnvironmentAccess,
 	checkServiceAccess,
 	checkServicePermissionAndAccess,
 	findMemberByUserId,
+	getDomainRestriction,
+	hasPermission,
+	isDomainAllowed,
+	previewViolation,
 } from "@dokploy/server/services/permission";
+
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
@@ -49,16 +62,16 @@ import { zfd } from "zod-form-data";
 import {
 	createTRPCRouter,
 	protectedProcedure,
-	withPermission,
+	requireSensitiveVerification,
 } from "@/server/api/trpc";
 import { audit } from "@/server/api/utils/audit";
 import {
 	apiCreateApplication,
 	apiDeployApplication,
-	apiFindMonitoringStats,
 	apiFindOneApplication,
 	apiRedeployApplication,
 	apiReloadApplication,
+	apiSaveAzureDevopsProvider,
 	apiSaveBitbucketProvider,
 	apiSaveBuildType,
 	apiSaveDockerProvider,
@@ -69,7 +82,9 @@ import {
 	apiSaveGitProvider,
 	apiUpdateApplication,
 	applications,
+	BUILD_PATH_MESSAGE,
 	environments,
+	isSafeBuildPath,
 	projects,
 } from "@/server/db/schema";
 import type { DeploymentJob } from "@/server/queues/queue-types";
@@ -202,13 +217,18 @@ export const applicationRouter = createTRPCRouter({
 				input.serverId,
 			);
 
-			const domain = await createDomain({
+			const domain = isDomainAllowed(await getDomainRestriction(ctx), {
 				host,
-				port: 80,
 				https: false,
-				applicationId: newApplication.applicationId,
-				domainType: "application",
-			});
+			})
+				? await createDomain({
+						host,
+						port: 80,
+						https: false,
+						applicationId: newApplication.applicationId,
+						domainType: "application",
+					})
+				: null;
 
 			await audit(ctx, {
 				action: "create",
@@ -248,7 +268,7 @@ export const applicationRouter = createTRPCRouter({
 
 			return {
 				applicationId: newApplication.applicationId,
-				domainUrl: `http://${domain.host}`,
+				domainUrl: domain ? `http://${domain.host}` : null,
 			};
 		}),
 
@@ -280,6 +300,8 @@ export const applicationRouter = createTRPCRouter({
 						return application.bitbucket?.gitProviderId;
 					case "gitea":
 						return application.gitea?.gitProviderId;
+					case "azure-devops":
+						return application.azureDevops?.gitProviderId;
 					default:
 						return null;
 				}
@@ -298,8 +320,12 @@ export const applicationRouter = createTRPCRouter({
 				}
 			}
 
+			const canEdit = await hasPermission(ctx, { service: ["create"] });
+			const canDeploy = await hasPermission(ctx, { deployment: ["create"] });
 			return {
 				...application,
+				password: canEdit ? application.password : null,
+				refreshToken: canDeploy ? application.refreshToken : null,
 				hasGitProviderAccess,
 				unauthorizedProvider,
 			};
@@ -335,6 +361,7 @@ export const applicationRouter = createTRPCRouter({
 		}),
 
 	delete: protectedProcedure
+		.use(requireSensitiveVerification)
 		.input(apiFindOneApplication)
 		.mutation(async ({ input, ctx }) => {
 			await checkServiceAccess(ctx, input.applicationId, "delete");
@@ -350,13 +377,19 @@ export const applicationRouter = createTRPCRouter({
 				});
 			}
 
+			if (application.applicationStatus === "running") {
+				throw new TRPCError({
+					code: "BAD_REQUEST",
+					message:
+						"The application is being deployed. Wait for it to finish or kill the build before deleting it.",
+				});
+			}
+
 			const previewDeploymentsList =
 				await findPreviewDeploymentsByApplicationId(input.applicationId);
 
 			for (const previewDeployment of previewDeploymentsList) {
-				try {
-					await removePreviewDeployment(previewDeployment.previewDeploymentId);
-				} catch (_) {}
+				await removePreviewDeployment(previewDeployment.previewDeploymentId);
 			}
 
 			const result = await db
@@ -373,11 +406,6 @@ export const applicationRouter = createTRPCRouter({
 				async () => await removeDeployments(application),
 				async () =>
 					await removeDirectoryCode(application.appName, application.serverId),
-				async () =>
-					await removeMonitoringDirectory(
-						application.appName,
-						application.serverId,
-					),
 				async () =>
 					await removeTraefikConfig(application.appName, application.serverId),
 				async () =>
@@ -539,6 +567,7 @@ export const applicationRouter = createTRPCRouter({
 			await checkServicePermissionAndAccess(ctx, input.applicationId, {
 				service: ["create"],
 			});
+			await assertServiceCredentialAccess(ctx.session, input);
 			await updateApplication(input.applicationId, {
 				repository: input.repository,
 				branch: input.branch,
@@ -565,6 +594,7 @@ export const applicationRouter = createTRPCRouter({
 			await checkServicePermissionAndAccess(ctx, input.applicationId, {
 				service: ["create"],
 			});
+			await assertServiceCredentialAccess(ctx.session, input);
 			await updateApplication(input.applicationId, {
 				gitlabRepository: input.gitlabRepository,
 				gitlabOwner: input.gitlabOwner,
@@ -592,6 +622,7 @@ export const applicationRouter = createTRPCRouter({
 			await checkServicePermissionAndAccess(ctx, input.applicationId, {
 				service: ["create"],
 			});
+			await assertServiceCredentialAccess(ctx.session, input);
 			await updateApplication(input.applicationId, {
 				bitbucketRepository: input.bitbucketRepository,
 				bitbucketRepositorySlug: input.bitbucketRepositorySlug,
@@ -618,6 +649,7 @@ export const applicationRouter = createTRPCRouter({
 			await checkServicePermissionAndAccess(ctx, input.applicationId, {
 				service: ["create"],
 			});
+			await assertServiceCredentialAccess(ctx.session, input);
 			await updateApplication(input.applicationId, {
 				giteaRepository: input.giteaRepository,
 				giteaOwner: input.giteaOwner,
@@ -627,6 +659,31 @@ export const applicationRouter = createTRPCRouter({
 				giteaId: input.giteaId,
 				watchPaths: input.watchPaths,
 				enableSubmodules: input.enableSubmodules,
+			});
+			const application = await findApplicationById(input.applicationId);
+			await audit(ctx, {
+				action: "update",
+				resourceType: "application",
+				resourceId: application.applicationId,
+				resourceName: application.appName,
+			});
+			return true;
+		}),
+	saveAzureDevopsProvider: protectedProcedure
+		.input(apiSaveAzureDevopsProvider)
+		.mutation(async ({ input, ctx }) => {
+			await checkServicePermissionAndAccess(ctx, input.applicationId, {
+				service: ["create"],
+			});
+			await assertServiceCredentialAccess(ctx.session, input);
+			await updateApplication(input.applicationId, {
+				azureDevopsProject: input.azureDevopsProject,
+				azureDevopsRepository: input.azureDevopsRepository,
+				azureDevopsBranch: input.azureDevopsBranch,
+				azureDevopsBuildPath: input.azureDevopsBuildPath,
+				azureDevopsId: input.azureDevopsId,
+				enableSubmodules: input.enableSubmodules,
+				sourceType: "azure-devops",
 			});
 			const application = await findApplicationById(input.applicationId);
 			await audit(ctx, {
@@ -665,6 +722,7 @@ export const applicationRouter = createTRPCRouter({
 			await checkServicePermissionAndAccess(ctx, input.applicationId, {
 				service: ["create"],
 			});
+			await assertServiceCredentialAccess(ctx.session, input);
 			await updateApplication(input.applicationId, {
 				customGitBranch: input.customGitBranch,
 				customGitBuildPath: input.customGitBuildPath,
@@ -717,6 +775,12 @@ export const applicationRouter = createTRPCRouter({
 				giteaBuildPath: null,
 				giteaId: null,
 
+				azureDevopsProject: null,
+				azureDevopsRepository: null,
+				azureDevopsBranch: null,
+				azureDevopsBuildPath: null,
+				azureDevopsId: null,
+
 				customGitBranch: null,
 				customGitBuildPath: null,
 				customGitUrl: null,
@@ -756,6 +820,52 @@ export const applicationRouter = createTRPCRouter({
 			await checkServicePermissionAndAccess(ctx, input.applicationId, {
 				service: ["create"],
 			});
+			await assertServiceCredentialAccess(ctx.session, input);
+			await assertNoTraefikLabels(ctx, input.labelsSwarm, () =>
+				findApplicationById(input.applicationId),
+			);
+
+			if (
+				input.isPreviewDeploymentsActive !== undefined ||
+				input.previewWildcard !== undefined ||
+				input.previewHttps !== undefined ||
+				input.previewPath !== undefined
+			) {
+				const restriction = await getDomainRestriction(ctx);
+				if (restriction) {
+					const current = await findApplicationById(input.applicationId);
+					const message = previewViolation(restriction, {
+						active:
+							input.isPreviewDeploymentsActive ??
+							current.isPreviewDeploymentsActive,
+						wildcard: input.previewWildcard ?? current.previewWildcard,
+						https: input.previewHttps ?? current.previewHttps,
+						path: input.previewPath ?? current.previewPath,
+					});
+					if (message) throw new TRPCError({ code: "FORBIDDEN", message });
+				}
+			}
+
+			if (
+				input.previewWildcard !== undefined ||
+				input.previewHttps !== undefined
+			) {
+				const current = await findApplicationById(input.applicationId);
+				const next = {
+					previewWildcard: input.previewWildcard ?? current.previewWildcard,
+					previewHttps: input.previewHttps ?? current.previewHttps,
+				};
+				const changed =
+					next.previewWildcard !== current.previewWildcard ||
+					next.previewHttps !== current.previewHttps;
+				const settings =
+					current.previewForwardAuthEnabled && changed
+						? await getForwardAuthSettings(current.serverId ?? null)
+						: undefined;
+				if (settings) {
+					assertPreviewMatchesAuthSettings(settings, next);
+				}
+			}
 
 			if (input.buildServerId) {
 				const accessibleIds = await getAccessibleServerIds(ctx.session);
@@ -879,7 +989,11 @@ export const applicationRouter = createTRPCRouter({
 				deployment: ["cancel"],
 			});
 			const application = await findApplicationById(input.applicationId);
-			await killDockerBuild("application", application.serverId);
+			await killDockerBuild(
+				"application",
+				application.appName,
+				application.buildServerId || application.serverId,
+			);
 			await audit(ctx, {
 				action: "stop",
 				resourceType: "application",
@@ -887,6 +1001,76 @@ export const applicationRouter = createTRPCRouter({
 				resourceName: application.appName,
 			});
 		}),
+	highAvailabilityStatus: protectedProcedure
+		.input(
+			apiFindOneApplication.extend({ workersOnly: z.boolean().optional() }),
+		)
+		.query(async ({ input, ctx }) => {
+			await checkServicePermissionAndAccess(ctx, input.applicationId, {
+				service: ["read"],
+			});
+			return getHighAvailabilityStatus(input.applicationId, input.workersOnly);
+		}),
+
+	highAvailabilityReplicas: protectedProcedure
+		.input(apiFindOneApplication)
+		.query(async ({ input, ctx }) => {
+			await checkServicePermissionAndAccess(ctx, input.applicationId, {
+				service: ["read"],
+			});
+			return getHighAvailabilityReplicas(input.applicationId);
+		}),
+
+	setHighAvailability: protectedProcedure
+		.input(
+			apiFindOneApplication.extend({
+				enabled: z.boolean(),
+				workersOnly: z.boolean().default(false),
+			}),
+		)
+		.mutation(async ({ input, ctx }) => {
+			await checkServicePermissionAndAccess(ctx, input.applicationId, {
+				service: ["create"],
+			});
+			if (input.enabled) {
+				try {
+					await enableHighAvailability(input.applicationId, input.workersOnly);
+				} catch (error) {
+					throw new TRPCError({
+						code: "BAD_REQUEST",
+						message: error instanceof Error ? error.message : String(error),
+					});
+				}
+			} else {
+				await disableHighAvailability(input.applicationId);
+			}
+			const application = await findApplicationById(input.applicationId);
+			await audit(ctx, {
+				action: "update",
+				resourceType: "service",
+				resourceId: application.applicationId,
+				resourceName: application.appName,
+			});
+			return true;
+		}),
+
+	rebalanceHighAvailability: protectedProcedure
+		.input(apiFindOneApplication)
+		.mutation(async ({ input, ctx }) => {
+			await checkServicePermissionAndAccess(ctx, input.applicationId, {
+				deployment: ["create"],
+			});
+			await rebalanceHighAvailability(input.applicationId);
+			const application = await findApplicationById(input.applicationId);
+			await audit(ctx, {
+				action: "update",
+				resourceType: "service",
+				resourceId: application.applicationId,
+				resourceName: application.appName,
+			});
+			return true;
+		}),
+
 	readTraefikConfig: protectedProcedure
 		.input(apiFindOneApplication)
 		.query(async ({ input, ctx }) => {
@@ -911,7 +1095,10 @@ export const applicationRouter = createTRPCRouter({
 			zfd.formData({
 				applicationId: z.string(),
 				zip: zfd.file(),
-				dropBuildPath: z.string().optional(),
+				dropBuildPath: z
+					.string()
+					.refine(isSafeBuildPath, BUILD_PATH_MESSAGE)
+					.optional(),
 			}),
 		)
 		.mutation(async ({ input, ctx }) => {
@@ -986,19 +1173,6 @@ export const applicationRouter = createTRPCRouter({
 			});
 			return true;
 		}),
-	readAppMonitoring: withPermission("monitoring", "read")
-		.input(apiFindMonitoringStats)
-		.query(async ({ input }) => {
-			if (IS_CLOUD) {
-				throw new TRPCError({
-					code: "UNAUTHORIZED",
-					message: "Functionality not available in cloud version",
-				});
-			}
-			const stats = await getApplicationStats(input.appName);
-
-			return stats;
-		}),
 	move: protectedProcedure
 		.input(
 			z.object({
@@ -1007,6 +1181,7 @@ export const applicationRouter = createTRPCRouter({
 			}),
 		)
 		.mutation(async ({ input, ctx }) => {
+			await checkEnvironmentAccess(ctx, input.targetEnvironmentId, "read");
 			await checkServicePermissionAndAccess(ctx, input.applicationId, {
 				service: ["create"],
 			});
@@ -1164,17 +1339,20 @@ export const applicationRouter = createTRPCRouter({
 				);
 			}
 
-			const { accessedServices } = await findMemberByUserId(
+			const member = await findMemberByUserId(
 				ctx.user.id,
 				ctx.session.activeOrganizationId,
 			);
-			if (accessedServices.length === 0) return { items: [], total: 0 };
-			baseConditions.push(
-				sql`${applications.applicationId} IN (${sql.join(
-					accessedServices.map((id) => sql`${id}`),
-					sql`, `,
-				)})`,
-			);
+			if (member.role !== "owner" && member.role !== "admin") {
+				if (member.accessedServices.length === 0)
+					return { items: [], total: 0 };
+				baseConditions.push(
+					sql`${applications.applicationId} IN (${sql.join(
+						member.accessedServices.map((id) => sql`${id}`),
+						sql`, `,
+					)})`,
+				);
+			}
 
 			const where = and(...baseConditions);
 

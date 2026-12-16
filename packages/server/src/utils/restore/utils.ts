@@ -90,7 +90,7 @@ const getMongoSpecificCommand = (
 ): string => {
 	const tempDir = "/tmp/dokploy-restore";
 	const fileName = backupFile.split("/").pop() || "backup.sql.gz";
-	const decompressedName = fileName.replace(".gz", "");
+	const decompressedName = fileName.replace(/\.gz$/, "");
 	return `
 rm -rf ${tempDir} && \
 mkdir -p ${tempDir} && \
@@ -130,7 +130,7 @@ export const getRestoreCommand = ({
 	let cmd = `CONTAINER_ID=$(${containerSearch})`;
 
 	if (type === "mysql" || type === "mariadb") {
-		cmd += ` && ${rcloneCommand} | ${stripDatabaseSwitchCommand} | ${restoreCommand}`;
+		cmd = `bash -c ${quote([`set -o pipefail; ${cmd} && ${rcloneCommand} | ${stripDatabaseSwitchCommand} | ${restoreCommand}`])}`;
 	} else if (type !== "mongo") {
 		cmd += ` && ${rcloneCommand} | ${restoreCommand}`;
 	} else {

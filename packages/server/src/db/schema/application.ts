@@ -12,6 +12,7 @@ import {
 import { createInsertSchema } from "drizzle-zod";
 import { nanoid } from "nanoid";
 import { z } from "zod";
+import { azureDevops } from "./azure-devops";
 import { bitbucket } from "./bitbucket";
 import { deployments } from "./deployment";
 import { domains } from "./domain";
@@ -36,6 +37,8 @@ import {
 	HealthCheckSwarmSchema,
 	type LabelsSwarm,
 	LabelsSwarmSchema,
+	type LogDriverSwarm,
+	LogDriverSwarmSchema,
 	type NetworkSwarm,
 	NetworkSwarmSchema,
 	type PlacementSwarm,
@@ -54,9 +57,17 @@ import { sshKeys } from "./ssh-key";
 import {
 	APP_NAME_MESSAGE,
 	APP_NAME_REGEX,
+	BUILD_PATH_MESSAGE,
+	BUILD_TOKEN_MESSAGE,
+	BUILD_TOKEN_REGEX,
 	encryptedText,
 	generateAppName,
+	isSafeBuildPath,
+	optionalShmSizeSchema,
 } from "./utils";
+
+const buildPath = z.string().refine(isSafeBuildPath, BUILD_PATH_MESSAGE);
+const buildToken = z.string().regex(BUILD_TOKEN_REGEX, BUILD_TOKEN_MESSAGE);
 export const sourceType = pgEnum("sourceType", [
 	"docker",
 	"git",
@@ -64,6 +75,7 @@ export const sourceType = pgEnum("sourceType", [
 	"gitlab",
 	"bitbucket",
 	"gitea",
+	"azure-devops",
 	"drop",
 ]);
 
@@ -102,6 +114,12 @@ export const applications = pgTable("application", {
 		.default("none"),
 	previewCustomCertResolver: text("previewCustomCertResolver"),
 	previewLimit: integer("previewLimit").default(3),
+	previewForwardAuthEnabled: boolean("previewForwardAuthEnabled")
+		.notNull()
+		.default(false),
+	ssoAllowedEmails: text("ssoAllowedEmails").array(),
+	ssoAllowedGroups: text("ssoAllowedGroups").array(),
+	ssoAllowedEmailDomains: text("ssoAllowedEmailDomains").array(),
 	isPreviewDeploymentsActive: boolean("isPreviewDeploymentsActive").default(
 		false,
 	),
@@ -116,6 +134,7 @@ export const applications = pgTable("application", {
 	memoryLimit: text("memoryLimit"),
 	cpuReservation: text("cpuReservation"),
 	cpuLimit: text("cpuLimit"),
+	shmSize: text("shmSize"),
 	title: text("title"),
 	enabled: boolean("enabled"),
 	subtitle: text("subtitle"),
@@ -150,6 +169,11 @@ export const applications = pgTable("application", {
 	bitbucketOwner: text("bitbucketOwner"),
 	bitbucketBranch: text("bitbucketBranch"),
 	bitbucketBuildPath: text("bitbucketBuildPath").default("/"),
+	// Azure DevOps
+	azureDevopsProject: text("azureDevopsProject"),
+	azureDevopsRepository: text("azureDevopsRepository"),
+	azureDevopsBranch: text("azureDevopsBranch"),
+	azureDevopsBuildPath: text("azureDevopsBuildPath").default("/"),
 	// Docker
 	username: text("username"),
 	password: text("password"),
@@ -182,6 +206,7 @@ export const applications = pgTable("application", {
 	networkSwarm: json("networkSwarm").$type<NetworkSwarm[]>(),
 	stopGracePeriodSwarm: bigint("stopGracePeriodSwarm", { mode: "number" }),
 	endpointSpecSwarm: json("endpointSpecSwarm").$type<EndpointSpecSwarm>(),
+	logDriverSwarm: json("logDriverSwarm").$type<LogDriverSwarm>(),
 	ulimitsSwarm: json("ulimitsSwarm").$type<UlimitsSwarm>(),
 	//
 	replicas: integer("replicas").default(1).notNull(),
@@ -209,6 +234,7 @@ export const applications = pgTable("application", {
 	environmentId: text("environmentId")
 		.notNull()
 		.references(() => environments.environmentId, { onDelete: "cascade" }),
+	assignedTo: text("assignedTo"),
 	githubId: text("githubId").references(() => github.githubId, {
 		onDelete: "set null",
 	}),
@@ -221,6 +247,10 @@ export const applications = pgTable("application", {
 	bitbucketId: text("bitbucketId").references(() => bitbucket.bitbucketId, {
 		onDelete: "set null",
 	}),
+	azureDevopsId: text("azureDevopsId").references(
+		() => azureDevops.azureDevopsId,
+		{ onDelete: "set null" },
+	),
 	serverId: text("serverId").references(() => server.serverId, {
 		onDelete: "cascade",
 	}),
@@ -277,6 +307,10 @@ export const applicationsRelations = relations(
 			fields: [applications.bitbucketId],
 			references: [bitbucket.bitbucketId],
 		}),
+		azureDevops: one(azureDevops, {
+			fields: [applications.azureDevopsId],
+			references: [azureDevops.azureDevopsId],
+		}),
 		server: one(server, {
 			fields: [applications.serverId],
 			references: [server.serverId],
@@ -321,6 +355,7 @@ const createSchema = createInsertSchema(applications, {
 	memoryLimit: z.string().optional(),
 	cpuReservation: z.string().optional(),
 	cpuLimit: z.string().optional(),
+	shmSize: optionalShmSizeSchema,
 	title: z.string().optional(),
 	enabled: z.boolean().optional(),
 	subtitle: z.string().optional(),
@@ -332,15 +367,31 @@ const createSchema = createInsertSchema(applications, {
 	registryUrl: z.string().optional(),
 	customGitSSHKeyId: z.string().optional(),
 	repository: z.string().optional(),
-	dockerfile: z.string().optional(),
+	dockerfile: buildPath.optional(),
 	branch: z.string().optional(),
 	customGitBranch: z.string().optional(),
-	customGitBuildPath: z.string().optional(),
+	customGitBuildPath: buildPath.optional(),
 	customGitUrl: z.string().optional(),
-	buildPath: z.string().optional(),
+	buildPath: buildPath.optional(),
+	gitlabBuildPath: buildPath.nullable().optional(),
+	giteaBuildPath: buildPath.nullable().optional(),
+	bitbucketBuildPath: buildPath.nullable().optional(),
+	azureDevopsBuildPath: buildPath.nullable().optional(),
+	dockerContextPath: buildPath.nullable().optional(),
+	dropBuildPath: buildPath.nullable().optional(),
+	dockerBuildStage: buildToken.nullable().optional(),
 	environmentId: z.string(),
 	sourceType: z
-		.enum(["github", "docker", "git", "gitlab", "bitbucket", "gitea", "drop"])
+		.enum([
+			"github",
+			"docker",
+			"git",
+			"gitlab",
+			"bitbucket",
+			"gitea",
+			"azure-devops",
+			"drop",
+		])
 		.optional(),
 	triggerType: z.enum(["push", "tag"]).optional(),
 	applicationStatus: z.enum(["idle", "running", "done", "error"]),
@@ -352,9 +403,9 @@ const createSchema = createInsertSchema(applications, {
 		"static",
 		"railpack",
 	]),
-	railpackVersion: z.string().optional(),
-	herokuVersion: z.string().optional(),
-	publishDirectory: z.string().optional(),
+	railpackVersion: buildToken.nullable().optional(),
+	herokuVersion: buildToken.nullable().optional(),
+	publishDirectory: buildPath.nullable().optional(),
 	isStaticSpa: z.boolean().optional(),
 	createEnvFile: z.boolean().optional(),
 	owner: z.string(),
@@ -383,6 +434,7 @@ const createSchema = createInsertSchema(applications, {
 	cleanCache: z.boolean().optional(),
 	stopGracePeriodSwarm: z.number().nullable(),
 	endpointSpecSwarm: EndpointSpecSwarmSchema.nullable(),
+	logDriverSwarm: LogDriverSwarmSchema.nullable(),
 	ulimitsSwarm: UlimitsSwarmSchema.nullable(),
 	enableSubmodules: z.boolean().optional(),
 	icon: z
@@ -505,6 +557,18 @@ export const apiSaveGiteaProvider = createSchema
 	.extend({ giteaBranch: branchField })
 	.merge(createSchema.pick({ enableSubmodules: true, watchPaths: true }));
 
+export const apiSaveAzureDevopsProvider = createSchema
+	.pick({
+		applicationId: true,
+		azureDevopsBuildPath: true,
+		azureDevopsProject: true,
+		azureDevopsRepository: true,
+		azureDevopsId: true,
+	})
+	.required()
+	.extend({ azureDevopsBranch: branchField })
+	.merge(createSchema.pick({ enableSubmodules: true }));
+
 export const apiSaveDockerProvider = createSchema
 	.pick({
 		dockerImage: true,
@@ -542,13 +606,17 @@ export const apiSaveEnvironmentVariables = createSchema
 	})
 	.required();
 
-export const apiFindMonitoringStats = z.object({
-	appName: z.string().min(1),
-});
-
 export const apiUpdateApplication = createSchema
 	.partial()
 	.extend({
 		applicationId: z.string().min(1),
 	})
-	.omit({ serverId: true });
+	.omit({
+		serverId: true,
+		environmentId: true,
+		assignedTo: true,
+		previewForwardAuthEnabled: true,
+		ssoAllowedEmails: true,
+		ssoAllowedGroups: true,
+		ssoAllowedEmailDomains: true,
+	});

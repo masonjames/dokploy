@@ -12,6 +12,7 @@ import { desc, eq, inArray } from "drizzle-orm";
 import {
 	createTRPCRouter,
 	protectedProcedure,
+	requireSensitiveVerification,
 	withPermission,
 } from "@/server/api/trpc";
 import { audit } from "@/server/api/utils/audit";
@@ -35,6 +36,7 @@ export const gitProviderRouter = createTRPCRouter({
 				bitbucket: true,
 				github: true,
 				gitea: true,
+				azureDevops: true,
 			},
 			orderBy: desc(gitProvider.createdAt),
 			where: inArray(gitProvider.gitProviderId, [...accessibleIds]),
@@ -81,10 +83,17 @@ export const gitProviderRouter = createTRPCRouter({
 						isConfigured: !!(r.gitea.accessToken && r.gitea.refreshToken),
 					}
 				: null,
+			azureDevops: r.azureDevops
+				? {
+						azureDevopsId: r.azureDevops.azureDevopsId,
+						organizationUrl: r.azureDevops.organizationUrl,
+					}
+				: null,
 		}));
 	}),
 
 	toggleShare: protectedProcedure
+		.use(requireSensitiveVerification)
 		.input(apiToggleShareGitProvider)
 		.mutation(async ({ input, ctx }) => {
 			const provider = await findGitProviderById(input.gitProviderId);
@@ -135,6 +144,7 @@ export const gitProviderRouter = createTRPCRouter({
 		}),
 
 	remove: withPermission("gitProviders", "delete")
+		.use(requireSensitiveVerification)
 		.input(apiRemoveGitProvider)
 		.mutation(async ({ input, ctx }) => {
 			try {

@@ -1,3 +1,4 @@
+import { IS_CLOUD } from "@dokploy/server/constants";
 import { db } from "@dokploy/server/db";
 import {
 	type apiCreateServer,
@@ -5,9 +6,16 @@ import {
 	organization,
 	server,
 } from "@dokploy/server/db/schema";
+import { isNotCloudServer } from "@dokploy/server/services/cloud-server";
+import {
+	checkPermission,
+	checkServiceAccess,
+	findServiceSource,
+	type PermissionCtx,
+} from "@dokploy/server/services/permission";
 import { hasValidLicense } from "@dokploy/server/services/proprietary/license-key";
 import { TRPCError } from "@trpc/server";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull } from "drizzle-orm";
 import type { z } from "zod";
 
 export type Server = typeof server.$inferSelect;
@@ -85,6 +93,53 @@ export const findServersByUserId = async (userId: string) => {
 	const servers = orgs.flatMap((org) => org.servers);
 
 	return servers;
+};
+
+export const hasServers = async (organizationId: string) => {
+	const record = await db.query.server.findFirst({
+		where: eq(server.organizationId, organizationId),
+		columns: { serverId: true },
+	});
+	return !!record;
+};
+
+export const findPlanServersByUserId = async (userId: string) => {
+	const orgs = await db.query.organization.findMany({
+		where: eq(organization.ownerId, userId),
+		with: {
+			servers: { where: isNotCloudServer() },
+		},
+	});
+
+	return orgs.flatMap((org) => org.servers);
+};
+
+export const findServersByOrganizationForVectorAgent = async (
+	organizationId: string,
+) => {
+	return await db.query.server.findMany({
+		where: and(
+			eq(server.organizationId, organizationId),
+			isNotNull(server.sshKeyId),
+			eq(server.serverType, "deploy"),
+		),
+		columns: {
+			serverId: true,
+			name: true,
+			ipAddress: true,
+			telemetryProviderIds: true,
+		},
+		orderBy: [desc(server.createdAt)],
+	});
+};
+
+export const setServerProviderIds = async (serverId: string, ids: string[]) => {
+	const [updated] = await db
+		.update(server)
+		.set({ telemetryProviderIds: ids })
+		.where(eq(server.serverId, serverId))
+		.returning();
+	return updated ?? null;
 };
 
 export const deleteServer = async (serverId: string) => {
@@ -246,6 +301,20 @@ export const getAllServers = async () => {
 	return servers;
 };
 
+export const findServerInOrganization = async (
+	serverId: string,
+	organizationId: string,
+) => {
+	const currentServer = await findServerById(serverId);
+	if (currentServer.organizationId !== organizationId) {
+		throw new TRPCError({
+			code: "UNAUTHORIZED",
+			message: "You are not authorized to access this server",
+		});
+	}
+	return currentServer;
+};
+
 export const getAccessibleServerIds = async (session: {
 	userId: string;
 	activeOrganizationId: string;
@@ -278,4 +347,62 @@ export const getAccessibleServerIds = async (session: {
 	}
 
 	return new Set(memberRecord?.accessedServers ?? []);
+};
+
+export const assertServerAccess = async (
+	session: { userId: string; activeOrganizationId: string },
+	serverId?: string | null,
+) => {
+	if (!serverId) {
+		if (IS_CLOUD) {
+			throw new TRPCError({ code: "UNAUTHORIZED" });
+		}
+		return;
+	}
+	const accessible = await getAccessibleServerIds(session);
+	if (!accessible.has(serverId)) {
+		throw new TRPCError({ code: "UNAUTHORIZED" });
+	}
+};
+
+export const checkAgentMetricsAccess = async (
+	ctx: PermissionCtx,
+	input: { serverId?: string; serviceId?: string },
+): Promise<{ serverId: string | null; serviceAppName?: string }> => {
+	if (input.serviceId) {
+		await checkServiceAccess(ctx, input.serviceId, "read");
+		const service = await findServiceSource(input.serviceId);
+		if (!service) {
+			throw new TRPCError({ code: "NOT_FOUND", message: "Service not found" });
+		}
+		return { serverId: service.serverId, serviceAppName: service.appName };
+	}
+	await checkPermission(ctx, { docker: ["read"] });
+	const { serverId } = input;
+	if (!serverId) {
+		if (IS_CLOUD) {
+			throw new TRPCError({
+				code: "UNAUTHORIZED",
+				message: "Server is required",
+			});
+		}
+		return { serverId: null };
+	}
+	const target = await db.query.server.findFirst({
+		where: and(
+			eq(server.serverId, serverId),
+			eq(server.organizationId, ctx.session.activeOrganizationId),
+		),
+	});
+	const accessible = await getAccessibleServerIds({
+		userId: ctx.user.id,
+		activeOrganizationId: ctx.session.activeOrganizationId,
+	});
+	if (!target || !accessible.has(serverId)) {
+		throw new TRPCError({
+			code: "UNAUTHORIZED",
+			message: "You are not authorized to view this server",
+		});
+	}
+	return { serverId };
 };
