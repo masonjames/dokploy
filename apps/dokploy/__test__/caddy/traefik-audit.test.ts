@@ -103,10 +103,15 @@ describe("on a remote server", () => {
 		vi.mocked(writeFileRemote).mockImplementation(async (_, file, content) => {
 			files[file.slice(root.length)] = content;
 		});
-		vi.mocked(execAsyncRemote).mockImplementation(async (_, command) => ({
-			stdout: files[command.slice(`cat ${root}`.length)] ?? "",
-			stderr: "",
-		}));
+		vi.mocked(execAsyncRemote).mockImplementation(async (_, command) => {
+			const match = command.match(/cat '?([^'\s;]+)'?/);
+			const filePath = match?.[1] ?? "";
+			const key = filePath.startsWith(root) ? filePath.slice(root.length) : "";
+			return {
+				stdout: files[key] ?? "",
+				stderr: "",
+			};
+		});
 		application.security = [{ username: "ops", password: "secret" }];
 		application.redirects = [
 			{

@@ -16,7 +16,10 @@ vi.mock("@dokploy/server/db", () => {
 	chain.returning.mockResolvedValue([{}]);
 	return {
 		db: {
-			query: { compose: { findFirst: vi.fn() } },
+			query: {
+				compose: { findFirst: vi.fn() },
+				registry: { findMany: vi.fn().mockResolvedValue([]) },
+			},
 			update: vi.fn(() => chain),
 		},
 	};
