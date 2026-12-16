@@ -105,7 +105,7 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 # Optional peers pnpm auto-installs for better-auth/drizzle adapters Dokploy never loads (Next, Prisma, SQLite, PGlite...).
 RUN cd /prod/dokploy/node_modules/.pnpm && rm -rf \
     next@* @next+* prisma@* @prisma+* effect@* typescript@* @typescript+* \
-    @electric-sql+pglite@* better-sqlite3@* sharp@* @img+* rolldown@* @rolldown+* drizzle-kit@*
+    @electric-sql+pglite@* better-sqlite3@* sharp@* @img+* rolldown@* @rolldown+* drizzle-kit@* esbuild@* @esbuild+*
 
 FROM base AS dokploy
 WORKDIR /app
@@ -145,7 +145,8 @@ RUN curl -sSL https://nixpacks.com/install.sh -o install.sh \
     && chmod +x install.sh \
     && ./install.sh \
     && rm install.sh \
-    && pnpm install -g tsx
+    && pnpm install -g tsx \
+    && rm -rf /root/.cache/node/corepack
 
 # Install Railpack
 ARG RAILPACK_VERSION=0.39.0
