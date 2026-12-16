@@ -12,22 +12,25 @@ import {
 	initializeStandaloneTraefik,
 } from "@dokploy/server/setup/traefik-setup";
 import { caddySwitch } from "@dokploy/server/utils/caddy/sync";
+import { ExecError } from "@dokploy/server/utils/process/ExecError";
 import {
-	ExecError,
 	execAsyncRemote,
 	writeFileRemote,
 } from "@dokploy/server/utils/process/execAsync";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@dokploy/server/utils/process/execAsync", async (original) => ({
-	...(await original<
-		typeof import("@dokploy/server/utils/process/execAsync")
-	>()),
-	execAsync: vi.fn(),
-	execAsyncRemote: vi.fn(),
-	writeFileRemote: vi.fn(),
-	sleep: vi.fn(),
-}));
+vi.mock("@dokploy/server/utils/process/execAsync", async () => {
+	const { ExecError: RealExecError } = await import(
+		"@dokploy/server/utils/process/ExecError"
+	);
+	return {
+		ExecError: RealExecError,
+		execAsync: vi.fn(),
+		execAsyncRemote: vi.fn(),
+		writeFileRemote: vi.fn(),
+		sleep: vi.fn(),
+	};
+});
 vi.mock("@dokploy/server/services/web-server-settings", async (original) => ({
 	...(await original<
 		typeof import("@dokploy/server/services/web-server-settings")

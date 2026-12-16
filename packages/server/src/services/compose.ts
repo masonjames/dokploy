@@ -1,3 +1,4 @@
+import { quote } from "shell-quote";
 import { join } from "node:path";
 import { paths } from "@dokploy/server/constants";
 import { db } from "@dokploy/server/db";
@@ -7,7 +8,12 @@ import {
 	cleanAppName,
 	compose,
 } from "@dokploy/server/db/schema";
-import { getBuildComposeCommand } from "@dokploy/server/utils/builders/compose";
+import {
+	getBuildComposeCommand,
+	getDeployedComposeConfigCommand,
+	getStartComposeCommand,
+	parseDeployedComposeConfig,
+} from "@dokploy/server/utils/builders/compose";
 import { syncCaddyInBackground } from "@dokploy/server/utils/caddy/sync";
 import { randomizeSpecificationFile } from "@dokploy/server/utils/docker/compose";
 import {
@@ -41,7 +47,6 @@ import { cloneGitlabRepository } from "@dokploy/server/utils/providers/gitlab";
 import { getCreateComposeFileCommand } from "@dokploy/server/utils/providers/raw";
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
-import { quote } from "shell-quote";
 import type { z } from "zod";
 import { ExecError } from "../utils/process/ExecError";
 import { getDokployUrl } from "./admin";
@@ -53,6 +58,7 @@ import {
 } from "./deployment";
 import { generateApplyPatchesCommand } from "./patch";
 import { validUniqueServerAppName } from "./project";
+import { loginOrganizationRegistries } from "./registry";
 
 export type Compose = typeof compose.$inferSelect;
 
@@ -168,6 +174,7 @@ export const findComposeById = async (composeId: string) => {
 						columns: {
 							accessKey: false,
 							secretAccessKey: false,
+							encryptionKey: false,
 						},
 					},
 					deployments: true,
@@ -328,6 +335,11 @@ export const deployCompose = async ({
 					await execute(`(${command}) >> ${deployment.logPath} 2>&1`);
 				}
 
+				await loginOrganizationRegistries(
+					compose.environment.project.organizationId,
+					compose.serverId,
+					deployment.logPath,
+				);
 				command = "set -e;";
 				command += await getBuildComposeCommand(entity);
 				await execute(`(${command}) >> ${deployment.logPath} 2>&1`);
@@ -440,6 +452,15 @@ export const rebuildCompose = async ({
 					await execute(`(${command}) >> ${deployment.logPath} 2>&1`);
 				}
 
+				if (freshVolumes && compose.composeType === "docker-compose") {
+					const downCommand = `set -e; env -i PATH="$PATH" docker compose -p ${compose.appName} down --volumes 2>&1 || true;`;
+					await execute(`(${downCommand}) >> ${deployment.logPath} 2>&1`);
+				}
+				await loginOrganizationRegistries(
+					compose.environment.project.organizationId,
+					compose.serverId,
+					deployment.logPath,
+				);
 				command = "set -e;";
 				command += await getBuildComposeCommand(compose);
 				await execute(`(${command}) >> ${deployment.logPath} 2>&1`);
@@ -575,33 +596,27 @@ export const removeCompose = async (
 export const startCompose = async (composeId: string) => {
 	const compose = await findComposeById(composeId);
 	try {
-		const { COMPOSE_PATH } = paths(!!compose.serverId);
-
-		const projectPath = join(COMPOSE_PATH, compose.appName, "code");
-		const path =
-			compose.sourceType === "raw" ? "docker-compose.yml" : compose.composePath;
-		const baseCommand = `env -i PATH="$PATH" docker compose -p ${quote([compose.appName])} -f ${quote([path])} up -d`;
 		if (compose.composeType === "docker-compose") {
 			await withHostBuildAdmission(
 				{ serverId: compose.serverId, operation: "compose-start" },
 				async ({ prepareCommand, signal }) => {
-					const command = compose.serverId
-						? `cd ${quote([projectPath])} && ${baseCommand}`
-						: baseCommand;
-					const admittedCommand = await prepareCommand(command);
-					if (compose.serverId) {
-						await execAsyncRemote(
-							compose.serverId,
-							admittedCommand,
-							undefined,
-							signal,
-						);
-					} else {
-						await execAsync(admittedCommand, {
-							cwd: projectPath,
-							signal,
-						});
-					}
+					const run = async (command: string) => {
+						const admittedCommand = await prepareCommand(command);
+						return compose.serverId
+							? execAsyncRemote(
+									compose.serverId,
+									admittedCommand,
+									undefined,
+									signal,
+								)
+							: execAsync(admittedCommand, { signal });
+					};
+					const { stdout } = await run(
+						getDeployedComposeConfigCommand(compose.appName),
+					);
+					await run(
+						getStartComposeCommand(compose, parseDeployedComposeConfig(stdout)),
+					);
 				},
 			);
 		}

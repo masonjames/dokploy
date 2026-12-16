@@ -28,10 +28,8 @@ import { updateServerTraefik } from "@dokploy/server/utils/traefik/web-server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { parse, stringify } from "yaml";
 
-vi.mock("@dokploy/server/utils/process/execAsync", async (original) => ({
-	...(await original<
-		typeof import("@dokploy/server/utils/process/execAsync")
-	>()),
+vi.mock("@dokploy/server/utils/process/execAsync", () => ({
+	execAsync: vi.fn(),
 	execAsyncRemote: vi.fn(),
 	writeFileRemote: vi.fn(),
 }));
@@ -105,10 +103,15 @@ describe("on a remote server", () => {
 		vi.mocked(writeFileRemote).mockImplementation(async (_, file, content) => {
 			files[file.slice(root.length)] = content;
 		});
-		vi.mocked(execAsyncRemote).mockImplementation(async (_, command) => ({
-			stdout: files[command.slice(`cat ${root}`.length)] ?? "",
-			stderr: "",
-		}));
+		vi.mocked(execAsyncRemote).mockImplementation(async (_, command) => {
+			const match = command.match(/cat '?([^'\s;]+)'?/);
+			const filePath = match?.[1] ?? "";
+			const key = filePath.startsWith(root) ? filePath.slice(root.length) : "";
+			return {
+				stdout: files[key] ?? "",
+				stderr: "",
+			};
+		});
 		application.security = [{ username: "ops", password: "secret" }];
 		application.redirects = [
 			{

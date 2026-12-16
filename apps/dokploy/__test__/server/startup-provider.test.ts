@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
 	getWebServerProvider: vi.fn(),
-	restoreInterruptedTraefik: vi.fn(),
+	reloadTraefikDynamicConfig: vi.fn(),
 	initCronJobs: vi.fn(),
 	initSchedules: vi.fn(),
 	initCancelDeployments: vi.fn(),
@@ -20,12 +20,12 @@ vi.mock("@dokploy/server", () => ({
 	syncAllCaddyInBackground: vi.fn(),
 	initializeNetwork: vi.fn(),
 	sendDokployRestartNotifications: vi.fn(),
+	getPublicWhitelabelingConfig: vi.fn(async () => ({})),
+	initOnboardingEmailJobs: vi.fn(),
+	initInactiveAccountsJob: vi.fn(),
 }));
 vi.mock("node:http", () => ({
-	default: { createServer: () => ({ listen: vi.fn() }) },
-}));
-vi.mock("next", () => ({
-	default: () => ({ prepare: async () => {}, getRequestHandler: vi.fn() }),
+	default: { createServer: () => ({ listen: vi.fn(), on: vi.fn() }) },
 }));
 vi.mock("@/server/wss/docker-container-logs", () => ({
 	setupDockerContainerLogsWebSocketServer: vi.fn(),
@@ -45,6 +45,9 @@ vi.mock("@/server/wss/listen-deployment", () => ({
 vi.mock("@/server/wss/terminal", () => ({
 	setupTerminalWebSocketServer: vi.fn(),
 }));
+vi.mock("@/server/wss/sandbox-exec", () => ({
+	setupSandboxExecWebSocketServer: vi.fn(),
+}));
 vi.mock("@/server/queues/queueSetup", () => ({
 	startDeploymentWorker: mocks.startDeploymentWorker,
 }));
@@ -59,8 +62,8 @@ it.each(["unknown", "caddy", "traefik"])(
 	async (provider) => {
 		vi.resetModules();
 		vi.clearAllMocks();
-		mocks.restoreInterruptedTraefik.mockResolvedValue(undefined);
 		vi.stubEnv("NODE_ENV", "production");
+		vi.stubEnv("DOKPLOY_HEADLESS", "true");
 		vi.spyOn(console, "error").mockImplementation(() => {});
 		vi.spyOn(console, "log").mockImplementation(() => {});
 		if (provider === "unknown")
@@ -72,7 +75,7 @@ it.each(["unknown", "caddy", "traefik"])(
 		await vi.waitFor(() =>
 			expect(mocks.startDeploymentWorker).toHaveBeenCalledOnce(),
 		);
-		expect(mocks.restoreInterruptedTraefik).toHaveBeenCalledTimes(
+		expect(mocks.reloadTraefikDynamicConfig).toHaveBeenCalledTimes(
 			provider === "traefik" ? 1 : 0,
 		);
 		for (const init of [

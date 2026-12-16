@@ -130,7 +130,7 @@ describe("the switch scripts", () => {
 		);
 	const run = (script: typeof switchToCaddyScript) => {
 		const options = {
-			image: "caddy:2.11.4",
+			image: "caddy:2.11.9",
 			caddy: CADDY,
 			traefik: TRAEFIK,
 			network: "dokploy-network",

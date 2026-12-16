@@ -12,6 +12,8 @@
 			"!**/.docker",
 			"!**/.next/**",
 			"!**/dist",
+			"!**/dist-server",
+			"!**/routeTree.gen.ts",
 			"!**/drizzle/**",
 			// Frozen provenance fixture: its recorded SHA-256 binds these exact journal bytes.
 			"!community/writer_fixture/meta/_journal.json",
@@ -20,7 +22,8 @@
 			// Frozen source-provenance fixture: its recorded hash must not change.
 			"!community/writer_fixture/maintained-source.json",
 			"!node_modules/**",
-			"!packages/server/package.json"
+			"!packages/server/package.json",
+			"!packages/server/src/utils/digitalocean-api.ts"
 		],
 		"maxSize": 2097152,
 		"experimentalScannerIgnores": [".next", "node_modules", ".docker", "dist"]

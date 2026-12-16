@@ -1,7 +1,7 @@
 import { createPrivateKey, X509Certificate } from "node:crypto";
 
 // The stock image, pinned: the renderer is tested against this version.
-export const CADDY_IMAGE = "caddy:2.11.4";
+export const CADDY_IMAGE = "caddy:2.11.9";
 
 export interface CaddyRoute {
 	host: string;

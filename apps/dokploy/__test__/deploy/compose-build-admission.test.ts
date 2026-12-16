@@ -16,7 +16,10 @@ vi.mock("@dokploy/server/db", () => {
 	chain.returning.mockResolvedValue([{}]);
 	return {
 		db: {
-			query: { compose: { findFirst: vi.fn() } },
+			query: {
+				compose: { findFirst: vi.fn() },
+				registry: { findMany: vi.fn().mockResolvedValue([]) },
+			},
 			update: vi.fn(() => chain),
 		},
 	};
@@ -24,6 +27,9 @@ vi.mock("@dokploy/server/db", () => {
 
 vi.mock("@dokploy/server/utils/builders/compose", () => ({
 	getBuildComposeCommand: vi.fn(),
+	getDeployedComposeConfigCommand: vi.fn(() => "docker compose ls"),
+	parseDeployedComposeConfig: vi.fn(() => null),
+	getStartComposeCommand: vi.fn(() => "docker compose -p test-compose up -d"),
 }));
 
 vi.mock("@dokploy/server/utils/docker/domain", () => ({
@@ -68,6 +74,7 @@ vi.mock("@dokploy/server/services/deployment", () => ({
 	}),
 	updateDeployment: vi.fn(),
 	updateDeploymentStatus: vi.fn(),
+	writeDeploymentErrorLog: vi.fn(),
 }));
 
 vi.mock("@dokploy/server/utils/notifications/build-success", () => ({
@@ -164,7 +171,6 @@ describe("compose host build admission", () => {
 		expect(execProcess.execAsync).toHaveBeenCalledWith(
 			expect.stringMatching(/^ADMITTED:.*docker compose .* up -d$/),
 			expect.objectContaining({
-				cwd: expect.stringContaining("test-compose/code"),
 				signal: expect.anything(),
 			}),
 		);

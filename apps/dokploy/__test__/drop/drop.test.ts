@@ -32,6 +32,7 @@ const baseApp: ApplicationNested = {
 	railpackVersion: "0.15.4",
 	applicationId: "",
 	releaseConfigRevision: 0,
+	assignedTo: null,
 	previewLabels: [],
 	networkIds: [],
 	detachDokployNetwork: false,
@@ -59,6 +60,7 @@ const baseApp: ApplicationNested = {
 	appName: "",
 	autoDeploy: true,
 	endpointSpecSwarm: null,
+	logDriverSwarm: null,
 	serverId: "",
 	registryUrl: "",
 	branch: null,
@@ -73,10 +75,15 @@ const baseApp: ApplicationNested = {
 	previewPath: "/",
 	previewPort: 3000,
 	previewLimit: 0,
+	previewForwardAuthEnabled: false,
+	ssoAllowedEmails: null,
+	ssoAllowedGroups: null,
+	ssoAllowedEmailDomains: null,
 	previewWildcard: "",
 	environment: {
 		env: "",
 		isDefault: false,
+		assignedTo: null,
 		environmentId: "",
 		name: "",
 		createdAt: "",
@@ -85,6 +92,7 @@ const baseApp: ApplicationNested = {
 		project: {
 			env: "",
 			organizationId: "",
+			assignedTo: null,
 			name: "",
 			description: "",
 			createdAt: "",
@@ -155,6 +163,7 @@ const baseApp: ApplicationNested = {
 	dockerContextPath: null,
 	rollbackActive: false,
 	stopGracePeriodSwarm: null,
+	shmSize: null,
 	ulimitsSwarm: null,
 };
 

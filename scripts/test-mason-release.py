@@ -22,8 +22,8 @@ current_snapshot = json.loads(
     (ROOT / "apps/dokploy/drizzle/meta/0190_snapshot.json").read_text()
 )
 
-assert package["version"] == "v0.31.0"
-assert [entry["tag"] for entry in journal[-13:]] == [
+assert package["version"] == "v0.31.12"
+assert [entry["tag"] for entry in journal[-28:]] == [
     "0186_heavy_mathemanic",
     "0187_grey_domino",
     "0188_crazy_lionheart",
@@ -37,8 +37,23 @@ assert [entry["tag"] for entry in journal[-13:]] == [
     "0196_worthless_ravenous",
     "0197_logs_and_metrics",
     "0198_nostalgic_mongoose",
+    "0199_whitelabeling_config_defaults",
+    "0200_clever_pretty_boy",
+    "0201_whole_wind_dancer",
+    "0202_melted_hobgoblin",
+    "0203_cooing_prodigy",
+    "0204_inactive_accounts",
+    "0205_charming_lord_tyger",
+    "0206_instance_ownership_transfer",
+    "0207_sensitive_action_verification",
+    "0208_black_johnny_storm",
+    "0209_fine_gideon",
+    "0210_swarm_log_driver",
+    "0211_backup_encryption",
+    "0212_project_assignments",
+    "0213_org_sign_in_requirement",
 ]
-assert all(a["when"] < b["when"] for a, b in zip(journal[-13:], journal[-12:]))
+assert all(a["when"] < b["when"] for a, b in zip(journal[-28:], journal[-27:]))
 for statement in (
     'ADD VALUE \'porkbun\'',
     'ADD VALUE \'phase\'',
@@ -55,7 +70,7 @@ assert "dockerId" in current_snapshot["tables"]["public.network"]["columns"]
 assert "onboardingCompletedAt" in current_snapshot["tables"]["public.user"]["columns"]
 
 # Drizzle skips migrations older than the installed timestamp; preserve the fork chain.
-for number in range(191, 199):
+for number in range(191, 214):
     snapshot = json.loads(
         (ROOT / f"apps/dokploy/drizzle/meta/{number:04}_snapshot.json").read_text()
     )
@@ -105,7 +120,7 @@ for source_root in ("packages/server/src", "apps/dokploy"):
         assert not magic_link_use.search(source.read_text(errors="ignore")), source
 assert "pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271" in workflow
 assert "actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e" in workflow
-assert re.search(r"Set up pnpm.*?version: 10\.34\.5", workflow, re.DOTALL)
+assert re.search(r"Set up pnpm.*?version: 10\.34\.9", workflow, re.DOTALL)
 assert workflow.index("Inventory unresolved critical vulnerabilities") < workflow.index("Enforce critical vulnerability threshold before publication")
 assert workflow.index("Enforce critical vulnerability threshold before publication") < workflow.index("Build and push immutable image")
 assert "image-ref: local/mason-dokploy:${{ github.sha }}" in workflow
@@ -151,7 +166,7 @@ assert dockerfile.index("pnpm install --frozen-lockfile") < dockerfile.index("CO
 assert "FROM --platform=$BUILDPLATFORM node:24.22.1-bookworm-slim@sha256:" in dockerfile
 package_stage = dockerfile.split("FROM base AS package\n", 1)[1].split("FROM base AS dokploy", 1)[0]
 assert "pnpm install --frozen-lockfile" in package_stage
-assert "COPY --from=build /usr/src/app/packages/server/dist" in package_stage
+assert "COPY --from=build /usr/src/app/apps/dokploy/dist-server" in package_stage
 assert "COPY --from=package /prod/dokploy/node_modules ./node_modules" in dockerfile
 assert "COPY --from=build /prod/dokploy/node_modules" not in dockerfile
 

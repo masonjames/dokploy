@@ -127,8 +127,9 @@ export const startLogCleanup = async (
 						return;
 					}
 
+					// In-place rewrite: `mv` changes the inode and breaks file bind mounts.
 					await execAsync(
-						`tail -n ${ACCESS_LOG_RETAINED_LINES} ${quotedAccessLogPath} > ${quotedTempPath} && mv ${quotedTempPath} ${quotedAccessLogPath}`,
+						`tail -n ${ACCESS_LOG_RETAINED_LINES} ${quotedAccessLogPath} > ${quotedTempPath} && cat ${quotedTempPath} > ${quotedAccessLogPath} && rm ${quotedTempPath}`,
 					);
 
 					// Traefik can run as a standalone container ("dokploy-traefik") or a

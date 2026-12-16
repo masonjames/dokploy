@@ -10,6 +10,7 @@ import {
 	getBuildCommand,
 	mechanizeDockerContainer,
 } from "@dokploy/server/utils/builders";
+import { mechanizePreviewDockerContainer } from "@dokploy/server/utils/builders/preview";
 import { sendBuildErrorNotifications } from "@dokploy/server/utils/notifications/build-error";
 import { getBuildErrorMessage } from "@dokploy/server/utils/notifications/build-error-message";
 import { sendBuildSuccessNotifications } from "@dokploy/server/utils/notifications/build-success";
@@ -183,16 +184,24 @@ export const updateApplicationStatus = async (
 const mechanizeApplicationWithDeploymentAdmission = async (
 	application: Awaited<ReturnType<typeof findApplicationById>>,
 	operation: string,
-) => {
-	await withHostBuildAdmission(
+	previewDeploymentId?: string,
+): Promise<boolean> => {
+	return withHostBuildAdmission(
 		{
 			serverId: application.serverId,
 			operation: `${operation}-deployment-host`,
 		},
 		async (context) => {
 			context.assertLockHeld();
-			await mechanizeDockerContainer(application, context);
+			const deployed = previewDeploymentId
+				? await mechanizePreviewDockerContainer(
+						application,
+						previewDeploymentId,
+						context,
+					)
+				: (await mechanizeDockerContainer(application, context)) !== false;
 			context.assertLockHeld();
+			return deployed;
 		},
 	);
 };
@@ -510,10 +519,12 @@ export const deployPreviewApplication = async ({
 					}
 				},
 			);
-			await mechanizeApplicationWithDeploymentAdmission(
+			const isActive = await mechanizeApplicationWithDeploymentAdmission(
 				application,
 				"application-preview-deploy",
+				previewDeploymentId,
 			);
+			if (!isActive) return false;
 		}
 		const successComment = getIssueComment(
 			application.name,
@@ -631,10 +642,12 @@ export const rebuildPreviewApplication = async ({
 				}
 			},
 		);
-		await mechanizeApplicationWithDeploymentAdmission(
+		const isActive = await mechanizeApplicationWithDeploymentAdmission(
 			application,
 			"application-preview-rebuild",
+			previewDeploymentId,
 		);
+		if (!isActive) return false;
 
 		const successComment = getIssueComment(
 			application.name,

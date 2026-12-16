@@ -4,7 +4,7 @@ ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN npm install -g npm@12.0.1
 RUN corepack enable
-RUN corepack prepare pnpm@10.34.5 --activate
+RUN corepack prepare pnpm@10.34.9 --activate
 
 FROM docker:29.7.2-cli@sha256:3f4743208d2338c934d7b8bcfbe1bb54c0b2355c510ad5e0f31c0c4a54bd704e AS docker-cli
 
@@ -65,7 +65,7 @@ RUN set -eu; for binary in rclone pack docker-buildx docker-compose; do \
 FROM --platform=$BUILDPLATFORM node:24.22.1-bookworm-slim@sha256:be8204d4bd327363357f532187b752ff62759c31bedf98e9e18fc08c9cbd605c AS build
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-RUN npm install -g npm@12.0.1 && corepack enable && corepack prepare pnpm@10.34.5 --activate
+RUN npm install -g npm@12.0.1 && corepack enable && corepack prepare pnpm@10.34.9 --activate
 WORKDIR /usr/src/app
 
 RUN apt-get update && apt-get install -y python3 make g++ git python3-pip pkg-config libsecret-1-dev && rm -rf /var/lib/apt/lists/*
@@ -81,10 +81,7 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 
 COPY . .
 
-# Deploy only the dokploy app
-
 ENV NODE_ENV=production
-RUN pnpm --filter=@dokploy/server build
 RUN pnpm --filter=./apps/dokploy run build
 
 # Install native add-ons for the runtime architecture before packaging the built app.
@@ -98,15 +95,17 @@ COPY apps/schedules/package.json ./apps/schedules/package.json
 COPY packages/server/package.json ./packages/server/package.json
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 COPY . .
-COPY --from=build /usr/src/app/packages/server/dist ./packages/server/dist
-COPY --from=build /usr/src/app/packages/server/package.json ./packages/server/package.json
-COPY --from=build /usr/src/app/apps/dokploy/.next ./apps/dokploy/.next
 COPY --from=build /usr/src/app/apps/dokploy/dist ./apps/dokploy/dist
+COPY --from=build /usr/src/app/apps/dokploy/dist-server ./apps/dokploy/dist-server
 ENV NODE_ENV=production
-RUN pnpm --filter=./apps/dokploy --prod deploy --legacy /prod/dokploy
+# Only the API server's externals are runtime dependencies; the UI and the SSR bundle are self-contained.
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+    pnpm --filter=./apps/dokploy --prod deploy --legacy /prod/dokploy
 
-RUN cp -R /usr/src/app/apps/dokploy/.next /prod/dokploy/.next
-RUN cp -R /usr/src/app/apps/dokploy/dist /prod/dokploy/dist
+# Optional peers pnpm auto-installs for better-auth/drizzle adapters Dokploy never loads (Next, Prisma, SQLite, PGlite...).
+RUN cd /prod/dokploy/node_modules/.pnpm && rm -rf \
+    next@* @next+* prisma@* @prisma+* effect@* typescript@* @typescript+* \
+    @electric-sql+pglite@* better-sqlite3@* sharp@* @img+* rolldown@* @rolldown+* drizzle-kit@*
 
 FROM base AS dokploy
 WORKDIR /app
@@ -126,15 +125,12 @@ COPY apps/dokploy/docker/build-admission/verify-builder-env-transport /usr/local
 RUN chmod 0755 /usr/local/bin/dokploy-host-capacity-gate /usr/local/libexec/dokploy-build-admission/df /usr/local/libexec/dokploy-build-admission/verify-builder-env-transport
 
 # Copy only the necessary files
-COPY --from=package /prod/dokploy/.next ./.next
-COPY --from=package /prod/dokploy/dist ./dist
-COPY --from=package /prod/dokploy/next.config.mjs ./next.config.mjs
-COPY --from=package /prod/dokploy/public ./public
-COPY --from=package /prod/dokploy/package.json ./package.json
-COPY --from=package /prod/dokploy/drizzle ./drizzle
-COPY .env.production ./.env
-COPY --from=package /prod/dokploy/components.json ./components.json
 COPY --from=package /prod/dokploy/node_modules ./node_modules
+COPY --from=package /prod/dokploy/package.json ./package.json
+COPY --from=build /usr/src/app/apps/dokploy/dist ./dist
+COPY --from=build /usr/src/app/apps/dokploy/dist-server ./dist-server
+COPY --from=build /usr/src/app/apps/dokploy/drizzle ./drizzle
+COPY .env.production ./.env
 
 # Install only the Docker client and its patched CLI plugins. Dokploy uses the
 # host socket and does not need a second daemon or rootless runtime in its image.
@@ -144,12 +140,11 @@ COPY --from=patched-tools /out/docker-compose /usr/local/libexec/docker/cli-plug
 COPY --from=patched-tools /out/rclone /usr/local/bin/rclone
 
 # Install Nixpacks and tsx
-# | VERBOSE=1 VERSION=1.21.0 bash
-
 ARG NIXPACKS_VERSION=1.41.0
 RUN curl -sSL https://nixpacks.com/install.sh -o install.sh \
     && chmod +x install.sh \
     && ./install.sh \
+    && rm install.sh \
     && pnpm install -g tsx
 
 # Install Railpack
@@ -174,4 +169,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=5 \
 ENTRYPOINT ["/usr/bin/tini", "--"]
 
 # Ejecutar node directamente: pnpm como wrapper queda residente (~100MB RSS)
-  CMD ["sh", "-c", "node -r dotenv/config dist/wait-for-postgres.mjs && node -r dotenv/config dist/migration.mjs && exec node -r dotenv/config dist/server.mjs"]
+CMD ["sh", "-c", "node -r dotenv/config dist-server/wait-for-postgres.mjs && node -r dotenv/config dist-server/migration.mjs && exec node -r dotenv/config dist-server/server.mjs"]
