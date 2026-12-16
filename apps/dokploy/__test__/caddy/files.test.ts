@@ -4,17 +4,15 @@ import {
 	caddyFilePath,
 	saveCaddyFile,
 } from "@dokploy/server/utils/caddy/files";
+import { ExecError } from "@dokploy/server/utils/process/ExecError";
 import {
-	ExecError,
 	execAsyncRemote,
 	writeFileRemote,
 } from "@dokploy/server/utils/process/execAsync";
 import { beforeEach, expect, it, vi } from "vitest";
 
-vi.mock("@dokploy/server/utils/process/execAsync", async (original) => ({
-	...(await original<
-		typeof import("@dokploy/server/utils/process/execAsync")
-	>()),
+vi.mock("@dokploy/server/utils/process/execAsync", () => ({
+	ExecError,
 	execAsync: vi.fn(),
 	execAsyncRemote: vi.fn(),
 	writeFileRemote: vi.fn(),

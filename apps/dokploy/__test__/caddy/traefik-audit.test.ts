@@ -28,10 +28,8 @@ import { updateServerTraefik } from "@dokploy/server/utils/traefik/web-server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { parse, stringify } from "yaml";
 
-vi.mock("@dokploy/server/utils/process/execAsync", async (original) => ({
-	...(await original<
-		typeof import("@dokploy/server/utils/process/execAsync")
-	>()),
+vi.mock("@dokploy/server/utils/process/execAsync", () => ({
+	execAsync: vi.fn(),
 	execAsyncRemote: vi.fn(),
 	writeFileRemote: vi.fn(),
 }));

@@ -96,7 +96,7 @@ test("keeps Traefik access-log cleanup and signal behavior", async () => {
 
 	expect(execAsyncMock).toHaveBeenNthCalledWith(
 		1,
-		"tail -n 1000 /etc/dokploy/traefik/dynamic/access.log > /etc/dokploy/traefik/dynamic/access.log.tmp && mv /etc/dokploy/traefik/dynamic/access.log.tmp /etc/dokploy/traefik/dynamic/access.log",
+		"tail -n 1000 /etc/dokploy/traefik/dynamic/access.log > /etc/dokploy/traefik/dynamic/access.log.tmp && cat /etc/dokploy/traefik/dynamic/access.log.tmp > /etc/dokploy/traefik/dynamic/access.log && rm /etc/dokploy/traefik/dynamic/access.log.tmp",
 	);
 	expect(execAsyncMock).toHaveBeenNthCalledWith(
 		2,

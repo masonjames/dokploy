@@ -184,16 +184,24 @@ export const updateApplicationStatus = async (
 const mechanizeApplicationWithDeploymentAdmission = async (
 	application: Awaited<ReturnType<typeof findApplicationById>>,
 	operation: string,
-) => {
-	await withHostBuildAdmission(
+	previewDeploymentId?: string,
+): Promise<boolean> => {
+	return withHostBuildAdmission(
 		{
 			serverId: application.serverId,
 			operation: `${operation}-deployment-host`,
 		},
 		async (context) => {
 			context.assertLockHeld();
-			await mechanizeDockerContainer(application, context);
+			const deployed = previewDeploymentId
+				? await mechanizePreviewDockerContainer(
+						application,
+						previewDeploymentId,
+						context,
+					)
+				: (await mechanizeDockerContainer(application, context)) !== false;
 			context.assertLockHeld();
+			return deployed;
 		},
 	);
 };
@@ -511,17 +519,10 @@ export const deployPreviewApplication = async ({
 					}
 				},
 			);
-			const isActive = await withHostBuildAdmission(
-				{
-					serverId: application.serverId,
-					operation: "application-preview-deploy",
-				},
-				async (context) =>
-					mechanizePreviewDockerContainer(
-						application,
-						previewDeploymentId,
-						context,
-					),
+			const isActive = await mechanizeApplicationWithDeploymentAdmission(
+				application,
+				"application-preview-deploy",
+				previewDeploymentId,
 			);
 			if (!isActive) return false;
 		}
@@ -641,17 +642,10 @@ export const rebuildPreviewApplication = async ({
 				}
 			},
 		);
-		const isActive = await withHostBuildAdmission(
-			{
-				serverId: application.serverId,
-				operation: "application-preview-rebuild",
-			},
-			async (context) =>
-				mechanizePreviewDockerContainer(
-					application,
-					previewDeploymentId,
-					context,
-				),
+		const isActive = await mechanizeApplicationWithDeploymentAdmission(
+			application,
+			"application-preview-rebuild",
+			previewDeploymentId,
 		);
 		if (!isActive) return false;
 

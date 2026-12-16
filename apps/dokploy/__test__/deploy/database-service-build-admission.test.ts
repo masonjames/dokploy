@@ -17,6 +17,7 @@ vi.mock("@dokploy/server/utils/docker/utils", () => ({
 	generateBindMounts: vi.fn(() => []),
 	generateConfigContainer: vi.fn(() => ({})),
 	generateFileMounts: vi.fn(() => []),
+	generateShmMount: vi.fn(() => undefined),
 	generateVolumeMounts: vi.fn(() => []),
 	prepareEnvironmentVariables: vi.fn(() => []),
 }));
