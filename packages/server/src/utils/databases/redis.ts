@@ -8,6 +8,7 @@ import {
 	generateBindMounts,
 	generateConfigContainer,
 	generateFileMounts,
+	generateShmMount,
 	generateVolumeMounts,
 	prepareEnvironmentVariables,
 } from "../docker/utils";
@@ -36,6 +37,7 @@ export const buildRedis = async (
 		command,
 		args,
 		mounts,
+		shmSize,
 	} = redis;
 
 	const defaultRedisEnv = `REDIS_PASSWORD="${databasePassword}"${
@@ -55,6 +57,7 @@ export const buildRedis = async (
 		StopGracePeriod,
 		EndpointSpec,
 		Ulimits,
+		LogDriver,
 	} = generateConfigContainer(redis);
 	const resources = calculateResources({
 		memoryLimit,
@@ -80,7 +83,16 @@ export const buildRedis = async (
 				HealthCheck,
 				Image: dockerImage,
 				Env: envVariables,
-				Mounts: [...volumesMount, ...bindsMount, ...filesMount],
+				Mounts: [
+					...volumesMount,
+					...bindsMount,
+					...filesMount,
+					...generateShmMount(shmSize, [
+						...volumesMount,
+						...bindsMount,
+						...filesMount,
+					]),
+				],
 				...(StopGracePeriod !== null &&
 					StopGracePeriod !== undefined && { StopGracePeriod }),
 				...(command || args
@@ -111,6 +123,7 @@ export const buildRedis = async (
 					}),
 				},
 			},
+			...(LogDriver && { LogDriver }),
 			Networks: resolvedNetworks,
 			RestartPolicy,
 			Placement,

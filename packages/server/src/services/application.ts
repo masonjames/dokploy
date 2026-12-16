@@ -10,6 +10,7 @@ import {
 	getBuildCommand,
 	mechanizeDockerContainer,
 } from "@dokploy/server/utils/builders";
+import { mechanizePreviewDockerContainer } from "@dokploy/server/utils/builders/preview";
 import { sendBuildErrorNotifications } from "@dokploy/server/utils/notifications/build-error";
 import { getBuildErrorMessage } from "@dokploy/server/utils/notifications/build-error-message";
 import { sendBuildSuccessNotifications } from "@dokploy/server/utils/notifications/build-success";
@@ -510,10 +511,19 @@ export const deployPreviewApplication = async ({
 					}
 				},
 			);
-			await mechanizeApplicationWithDeploymentAdmission(
-				application,
-				"application-preview-deploy",
+			const isActive = await withHostBuildAdmission(
+				{
+					serverId: application.serverId,
+					operation: "application-preview-deploy",
+				},
+				async (context) =>
+					mechanizePreviewDockerContainer(
+						application,
+						previewDeploymentId,
+						context,
+					),
 			);
+			if (!isActive) return false;
 		}
 		const successComment = getIssueComment(
 			application.name,
@@ -631,10 +641,19 @@ export const rebuildPreviewApplication = async ({
 				}
 			},
 		);
-		await mechanizeApplicationWithDeploymentAdmission(
-			application,
-			"application-preview-rebuild",
+		const isActive = await withHostBuildAdmission(
+			{
+				serverId: application.serverId,
+				operation: "application-preview-rebuild",
+			},
+			async (context) =>
+				mechanizePreviewDockerContainer(
+					application,
+					previewDeploymentId,
+					context,
+				),
 		);
+		if (!isActive) return false;
 
 		const successComment = getIssueComment(
 			application.name,

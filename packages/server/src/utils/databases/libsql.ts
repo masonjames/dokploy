@@ -64,6 +64,7 @@ export const buildLibsql = async (
 		Mode,
 		RollbackConfig,
 		UpdateConfig,
+		LogDriver,
 	} = generateConfigContainer(libsql);
 	const resources = calculateResources({
 		memoryLimit,
@@ -116,6 +117,7 @@ export const buildLibsql = async (
 					}),
 				},
 			},
+			...(LogDriver && { LogDriver }),
 			Networks: resolvedNetworks,
 			RestartPolicy,
 			Placement,
