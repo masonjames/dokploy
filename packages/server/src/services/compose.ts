@@ -1,3 +1,4 @@
+import { quote } from "shell-quote";
 import { join } from "node:path";
 import { paths } from "@dokploy/server/constants";
 import { db } from "@dokploy/server/db";

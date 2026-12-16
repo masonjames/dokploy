@@ -68,7 +68,7 @@ vi.mock("@dokploy/server/utils/builders", async () => {
 		...actual,
 		getBuildCommand: vi.fn().mockResolvedValue("build;"),
 		mechanizeDockerContainer: vi.fn<typeof actual.mechanizeDockerContainer>(
-			async (_application, withServiceMutation) => {
+			async (_application, _context, withServiceMutation) => {
 				if (
 					withServiceMutation &&
 					!(await withServiceMutation(mutateSwarmService))

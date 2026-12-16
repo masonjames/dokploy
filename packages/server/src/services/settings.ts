@@ -15,6 +15,7 @@ import {
 	ensureTraefikImage,
 	initializeStandaloneTraefik,
 	initializeTraefikService,
+	restoreInterruptedTraefik,
 	TRAEFIK_VERSION,
 	type TraefikOptions,
 } from "../setup/traefik-setup";

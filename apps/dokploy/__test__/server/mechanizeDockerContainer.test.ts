@@ -429,7 +429,7 @@ describe("mechanizeDockerContainer", () => {
 			"rejects invalid shmSize %s before calling Docker",
 			async (shmSize) => {
 				await expect(
-					mechanizeDockerContainer(createApplication({ shmSize })),
+					mechanizeDockerContainer(createApplication({ shmSize }), buildAdmissionContext),
 				).rejects.toThrow("SHM size must be a positive safe integer in bytes");
 				expect(createServiceMock).not.toHaveBeenCalled();
 			},
@@ -487,7 +487,7 @@ describe("mechanizeDockerContainer", () => {
 		it("waits for the rollout to finish", async () => {
 			mockExistingService({});
 
-			await mechanizeDockerContainer(createApplication());
+			await mechanizeDockerContainer(createApplication(), buildAdmissionContext);
 
 			expect(updateMock).toHaveBeenCalledWith(
 				expect.objectContaining({
@@ -510,7 +510,7 @@ describe("mechanizeDockerContainer", () => {
 			);
 
 			await expect(
-				mechanizeDockerContainer(createApplication()),
+				mechanizeDockerContainer(createApplication(), buildAdmissionContext),
 			).rejects.toThrow("Swarm service update rolled back");
 			expect(createServiceMock).not.toHaveBeenCalled();
 		});
@@ -520,7 +520,7 @@ describe("mechanizeDockerContainer", () => {
 			updateMock.mockRejectedValueOnce(new Error("update failed"));
 
 			await expect(
-				mechanizeDockerContainer(createApplication()),
+				mechanizeDockerContainer(createApplication(), buildAdmissionContext),
 			).rejects.toThrow("update failed");
 			expect(createServiceMock).not.toHaveBeenCalled();
 			expect(waitForSwarmServiceUpdateMock).not.toHaveBeenCalled();
@@ -530,7 +530,7 @@ describe("mechanizeDockerContainer", () => {
 			mockExistingService({});
 			listTasksMock.mockResolvedValueOnce([]);
 
-			await mechanizeDockerContainer(createApplication());
+			await mechanizeDockerContainer(createApplication(), buildAdmissionContext);
 
 			expect(updateMock).toHaveBeenCalledTimes(1);
 			expect(waitForSwarmServiceUpdateMock).not.toHaveBeenCalled();
@@ -540,7 +540,7 @@ describe("mechanizeDockerContainer", () => {
 			mockExistingService({});
 			listTasksMock.mockRejectedValueOnce(new Error("listing failed"));
 
-			await mechanizeDockerContainer(createApplication());
+			await mechanizeDockerContainer(createApplication(), buildAdmissionContext);
 
 			expect(waitForSwarmServiceUpdateMock).toHaveBeenCalledTimes(1);
 		});
@@ -552,6 +552,7 @@ describe("mechanizeDockerContainer", () => {
 				createApplication({
 					modeSwarm: { ReplicatedJob: { TotalCompletions: 1 } },
 				}),
+				buildAdmissionContext,
 			);
 
 			expect(updateMock).toHaveBeenCalledTimes(1);
@@ -560,7 +561,7 @@ describe("mechanizeDockerContainer", () => {
 	});
 
 	it("does not wait for the rollout on a first deploy", async () => {
-		await mechanizeDockerContainer(createApplication());
+		await mechanizeDockerContainer(createApplication(), buildAdmissionContext);
 
 		expect(createServiceMock).toHaveBeenCalledTimes(1);
 		expect(waitForSwarmServiceUpdateMock).not.toHaveBeenCalled();
