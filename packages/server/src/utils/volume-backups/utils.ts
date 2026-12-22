@@ -13,6 +13,7 @@ import {
 } from "@dokploy/server/utils/process/execAsync";
 import { scheduledJobs, scheduleJob } from "node-schedule";
 import { quote } from "shell-quote";
+import { redactRcloneCredentials } from "../backups/redact";
 import { getS3Credentials, normalizeS3Path } from "../backups/utils";
 import { sendVolumeBackupNotifications } from "../notifications/volume-backup";
 import { backupVolume, getVolumeServiceAppName } from "./backup";
@@ -67,7 +68,15 @@ const getOrganizationId = (
 export const scheduleVolumeBackup = async (volumeBackupId: string) => {
 	const volumeBackup = await findVolumeBackupById(volumeBackupId);
 	scheduleJob(volumeBackupId, volumeBackup.cronExpression, async () => {
-		await runVolumeBackup(volumeBackupId);
+		try {
+			await runVolumeBackup(volumeBackupId);
+		} catch (error) {
+			// An error leaving a node-schedule job ends the process.
+			console.error(
+				`Volume backup ${volumeBackupId} failed:`,
+				redactRcloneCredentials(String(error)),
+			);
+		}
 	});
 };
 

@@ -28,29 +28,37 @@ export const scheduleBackup = (backup: BackupSchedule) => {
 		compose,
 	} = backup;
 	scheduleJob(backupId, schedule, async () => {
-		if (backup.backupType === "database") {
-			if (databaseType === "postgres" && postgres) {
-				await runPostgresBackup(postgres, backup);
-				await keepLatestNBackups(backup, postgres.serverId);
-			} else if (databaseType === "mysql" && mysql) {
-				await runMySqlBackup(mysql, backup);
-				await keepLatestNBackups(backup, mysql.serverId);
-			} else if (databaseType === "mongo" && mongo) {
-				await runMongoBackup(mongo, backup);
-				await keepLatestNBackups(backup, mongo.serverId);
-			} else if (databaseType === "mariadb" && mariadb) {
-				await runMariadbBackup(mariadb, backup);
-				await keepLatestNBackups(backup, mariadb.serverId);
-			} else if (databaseType === "libsql" && libsql) {
-				await runLibsqlBackup(libsql, backup);
-				await keepLatestNBackups(backup, libsql.serverId);
-			} else if (databaseType === "web-server") {
-				await runWebServerBackup(backup);
-				await keepLatestNBackups(backup);
+		try {
+			if (backup.backupType === "database") {
+				if (databaseType === "postgres" && postgres) {
+					await runPostgresBackup(postgres, backup);
+					await keepLatestNBackups(backup, postgres.serverId);
+				} else if (databaseType === "mysql" && mysql) {
+					await runMySqlBackup(mysql, backup);
+					await keepLatestNBackups(backup, mysql.serverId);
+				} else if (databaseType === "mongo" && mongo) {
+					await runMongoBackup(mongo, backup);
+					await keepLatestNBackups(backup, mongo.serverId);
+				} else if (databaseType === "mariadb" && mariadb) {
+					await runMariadbBackup(mariadb, backup);
+					await keepLatestNBackups(backup, mariadb.serverId);
+				} else if (databaseType === "libsql" && libsql) {
+					await runLibsqlBackup(libsql, backup);
+					await keepLatestNBackups(backup, libsql.serverId);
+				} else if (databaseType === "web-server") {
+					await runWebServerBackup(backup);
+					await keepLatestNBackups(backup);
+				}
+			} else if (backup.backupType === "compose" && compose) {
+				await runComposeBackup(compose, backup);
+				await keepLatestNBackups(backup, compose.serverId);
 			}
-		} else if (backup.backupType === "compose" && compose) {
-			await runComposeBackup(compose, backup);
-			await keepLatestNBackups(backup, compose.serverId);
+		} catch (error) {
+			// An error leaving a node-schedule job ends the process.
+			console.error(
+				`Backup ${backupId} failed:`,
+				redactRcloneCredentials(String(error)),
+			);
 		}
 	});
 };
