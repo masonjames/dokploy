@@ -41,6 +41,14 @@ vi.mock("@dokploy/server/services/gitea", () => ({
 	updateGitea: vi.fn(),
 }));
 
+vi.mock("@dokploy/server/services/azure-devops", () => ({
+	findAzureDevopsById: vi.fn(async () => ({
+		azureDevopsId: "az-1",
+		organizationUrl: "https://dev.azure.com/acme",
+		personalAccessToken: "az-token",
+	})),
+}));
+
 const { cloneGithubRepository } = await import(
 	"@dokploy/server/utils/providers/github"
 );
@@ -51,9 +59,13 @@ const { cloneGiteaRepository } = await import(
 	"@dokploy/server/utils/providers/gitea"
 );
 
+const { cloneAzureDevopsRepository } = await import(
+	"@dokploy/server/utils/providers/azure-devops"
+);
+
 const base = { appName: "my-app", enableSubmodules: true, serverId: null };
 
-describe("clone commands keep the token out of the URL (#5618)", () => {
+describe("clone commands keep the token out of the URL (#5618, #6228)", () => {
 	it.each([
 		{
 			provider: "github",
@@ -98,11 +110,29 @@ describe("clone commands keep the token out of the URL (#5618)", () => {
 					giteaRepository: "web",
 				}),
 		},
+		{
+			provider: "azure-devops",
+			token: "az-token",
+			origin: "https://dev.azure.com",
+			url: "https://dev.azure.com/acme/My%20Project/_git/web",
+			build: () =>
+				cloneAzureDevopsRepository({
+					...base,
+					azureDevopsId: "az-1",
+					azureDevopsProject: "My Project",
+					azureDevopsRepository: "web",
+					azureDevopsBranch: "main",
+				}),
+		},
 	])(
 		"$provider uses a host-scoped credential helper without secrets in git argv",
 		async ({ token, origin, url, build }) => {
 			const command = (await build()).replace(/\\/g, "");
 
+			// No Authorization extraHeader: git-lfs would send it on top of
+			// the header in Gitea's LFS download actions (#6228).
+			expect(command).not.toContain("extraHeader");
+			expect(command).not.toContain("Authorization");
 			expect(command).not.toContain(`${token}@`);
 			expect(command).toContain(
 				`export DOKPLOY_GIT_EXPECTED_HOST=${new URL(origin).host}`,

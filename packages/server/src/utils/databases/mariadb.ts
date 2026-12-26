@@ -1,10 +1,10 @@
+import { calculateServiceResources } from "@dokploy/server/services/resource-limit-profile";
 import type { InferResultType } from "@dokploy/server/types/with";
 import type { BuildAdmissionContext } from "@dokploy/server/utils/process/build-admission";
 import type { CreateServiceOptions } from "dockerode";
 import { resolveServiceNetworks } from "../../services/network";
 import { buildDokployLabels } from "../docker/dokploy-labels";
 import {
-	calculateResources,
 	generateBindMounts,
 	generateConfigContainer,
 	generateFileMounts,
@@ -29,14 +29,10 @@ export const buildMariadb = async (
 		env,
 		externalPort,
 		dockerImage,
-		memoryLimit,
-		memoryReservation,
 		databaseName,
 		databaseUser,
 		databasePassword,
 		databaseRootPassword,
-		cpuLimit,
-		cpuReservation,
 		command,
 		args,
 		mounts,
@@ -62,12 +58,7 @@ export const buildMariadb = async (
 		Ulimits,
 		LogDriver,
 	} = generateConfigContainer(mariadb);
-	const resources = calculateResources({
-		memoryLimit,
-		memoryReservation,
-		cpuLimit,
-		cpuReservation,
-	});
+	const resources = await calculateServiceResources(mariadb, "mariadb");
 	const envVariables = prepareEnvironmentVariables(
 		defaultMariadbEnv,
 		mariadb.environment.project.env,

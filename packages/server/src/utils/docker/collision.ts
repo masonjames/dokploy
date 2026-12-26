@@ -42,6 +42,7 @@ export const randomizeIsolatedDeploymentComposeFile = async (
 					compose.serverId,
 					admittedCommand,
 					undefined,
+					undefined,
 					signal,
 				);
 			} else {

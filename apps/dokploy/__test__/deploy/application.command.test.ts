@@ -67,8 +67,12 @@ vi.mock("@dokploy/server/services/admin", () => ({
 	getDokployUrl: vi.fn(),
 }));
 
+vi.mock("@dokploy/server/services/resource-limit-profile", () => ({
+	resolveServiceResources: vi.fn().mockResolvedValue({ adjustments: [] }),
+}));
 vi.mock("@dokploy/server/services/deployment", () => ({
 	writeDeploymentErrorLog: vi.fn(),
+	appendDeploymentLog: vi.fn(),
 	createDeployment: vi.fn(),
 	updateDeploymentStatus: vi.fn(),
 	updateDeployment: vi.fn(),
@@ -438,24 +442,19 @@ describe("deployApplication - Command Generation Tests", () => {
 			join(process.cwd(), "../../packages/server/src/services/application.ts"),
 			"utf8",
 		);
-		const previewDeploy = source.slice(
+		const previewFlow = source.slice(
+			source.indexOf("const runPreviewDeployment"),
 			source.indexOf("export const deployPreviewApplication"),
-			source.indexOf("export const rebuildPreviewApplication"),
-		);
-		const previewRebuild = source.slice(
-			source.indexOf("export const rebuildPreviewApplication"),
-			source.indexOf("export const getApplicationStats"),
 		);
 
-		for (const previewFlow of [previewDeploy, previewRebuild]) {
-			expect(previewFlow).toContain(
-				"application.buildServerId || application.serverId",
-			);
-			expect(previewFlow).toContain(
-				"mechanizeApplicationWithDeploymentAdmission(",
-			);
-		}
-		expect(previewDeploy).toContain('"application-preview-deploy"');
-		expect(previewRebuild).toContain('"application-preview-rebuild"');
+		expect(previewFlow).toContain(
+			"application.buildServerId || application.serverId",
+		);
+		expect(previewFlow).toContain("withHostBuildAdmission(");
+		expect(previewFlow).toContain(
+			"mechanizeApplicationWithDeploymentAdmission(",
+		);
+		expect(previewFlow).toContain('"application-preview-deploy"');
+		expect(previewFlow).toContain('"application-preview-rebuild"');
 	});
 });

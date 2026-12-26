@@ -13,6 +13,8 @@ vi.mock("@dokploy/server", () => ({
 	createDomain: mocks.createDomain,
 	findPreviewDeploymentById: mocks.findPreviewDeploymentById,
 	findDomainCertificateConflicts: mocks.findDomainCertificateConflicts,
+	findDomainServerId: vi.fn(),
+	syncCaddy: vi.fn(),
 }));
 vi.mock("@dokploy/server/services/permission", () => ({
 	checkServicePermissionAndAccess: mocks.checkServiceAccess,

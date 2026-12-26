@@ -134,6 +134,7 @@ const FormDescription = React.forwardRef<
 		<p
 			ref={ref}
 			id={formDescriptionId}
+			data-slot="form-description"
 			className={cn("text-sm text-muted-foreground", className)}
 			{...props}
 		/>

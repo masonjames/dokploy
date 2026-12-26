@@ -25,6 +25,11 @@ vi.mock("@dokploy/server/db", () => {
 	};
 });
 
+vi.mock("@dokploy/server/services/resource-limit-profile", () => ({
+	assertComposeCommandAllowed: vi.fn(),
+	enforceComposeResourceLimits: vi.fn().mockResolvedValue([]),
+}));
+
 vi.mock("@dokploy/server/utils/builders/compose", () => ({
 	getBuildComposeCommand: vi.fn(),
 	getDeployedComposeConfigCommand: vi.fn(() => "docker compose ls"),
@@ -72,6 +77,7 @@ vi.mock("@dokploy/server/services/deployment", () => ({
 		deploymentId: "deployment-id",
 		logPath: "/tmp/compose-deployment.log",
 	}),
+	appendDeploymentLog: vi.fn(),
 	updateDeployment: vi.fn(),
 	updateDeploymentStatus: vi.fn(),
 	writeDeploymentErrorLog: vi.fn(),

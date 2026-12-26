@@ -89,7 +89,7 @@ printf '%s\n' "$@" > "$DOKPLOY_TEST_GIT_ARGV"
 printf '%s' "\${GIT_TERMINAL_PROMPT:-}" > "$DOKPLOY_TEST_TERMINAL_PROMPT"
 printf '%s' "\${GIT_ASKPASS_REQUIRE:-}" > "$DOKPLOY_TEST_ASKPASS_REQUIRE"
 printf '%s' "\${GIT_CONFIG_COUNT:-}" > "$DOKPLOY_TEST_CONFIG_COUNT"
-_dokploy_test_helper=\${GIT_CONFIG_VALUE_1#\!}
+_dokploy_test_helper=\${GIT_CONFIG_VALUE_1#!}
 
 printf 'protocol=%s\nhost=%s\n\n' "$DOKPLOY_GIT_EXPECTED_PROTOCOL" "$DOKPLOY_GIT_EXPECTED_HOST" |
 	"$_dokploy_test_helper" get > "$DOKPLOY_TEST_CREDENTIAL"

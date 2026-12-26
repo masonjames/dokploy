@@ -39,11 +39,30 @@ vi.mock("@dokploy/server/db", () => {
 	};
 });
 
+vi.mock("@dokploy/server/services/resource-limit-profile", () => ({
+	assertComposeCommandAllowed: vi.fn(),
+	enforceComposeResourceLimits: vi.fn().mockResolvedValue([]),
+}));
+
 vi.mock("@dokploy/server/utils/process/execAsync", () => ({
 	execAsync: vi.fn(),
 	execAsyncRemote: vi.fn(),
 	ExecError: class ExecError extends Error {},
 }));
+
+vi.mock(
+	"@dokploy/server/utils/process/build-admission",
+	async (importOriginal) => ({
+		...(await importOriginal<object>()),
+		withHostBuildAdmission: vi.fn(async (_options, callback) =>
+			callback({
+				assertLockHeld: () => {},
+				prepareCommand: async (command: string) => command,
+				signal: new AbortController().signal,
+			}),
+		),
+	}),
+);
 
 type Compose = Parameters<typeof getStartComposeCommand>[0];
 
@@ -332,7 +351,9 @@ describe("startCompose", () => {
 
 		await startCompose("compose-id");
 
-		expect(vi.mocked(execAsyncRemote).mock.calls).toEqual([
+		expect(
+			vi.mocked(execAsyncRemote).mock.calls.map((c) => c.slice(0, 2)),
+		).toEqual([
 			["server-id", getDeployedComposeConfigCommand("compose-app")],
 			["server-id", getStartComposeCommand(remote, null)],
 		]);

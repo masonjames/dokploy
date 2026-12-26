@@ -39,6 +39,13 @@ vi.mock("@dokploy/server/lib/auth", () => ({ validateRequest: vi.fn() }));
 vi.mock("@dokploy/server/services/permission", () => ({
 	checkPermission: vi.fn(),
 }));
+vi.mock(
+	"@dokploy/server/services/sensitive-action",
+	async (importOriginal) => ({
+		...(await importOriginal<object>()),
+		isSensitiveActionAllowed: vi.fn(async () => true),
+	}),
+);
 vi.mock("@/server/api/utils/audit", () => ({ audit: vi.fn() }));
 
 import * as routerServices from "@dokploy/server";

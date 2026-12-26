@@ -36,6 +36,14 @@ vi.mock("@dokploy/server/services/network", () => ({
 	resolveServiceNetworks: vi.fn().mockResolvedValue([]),
 }));
 
+vi.mock("@dokploy/server/services/resource-limit-profile", () => ({
+	calculateServiceResources: vi.fn(async () => ({})),
+	resolveServiceResources: vi.fn(async (service) => ({
+		...service,
+		adjustments: [],
+	})),
+}));
+
 vi.mock("@dokploy/server/services/project", () => ({
 	validUniqueServerAppName: vi.fn().mockResolvedValue(true),
 }));

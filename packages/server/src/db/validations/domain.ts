@@ -68,7 +68,6 @@ export const validateDomainSettings = (
 	}
 };
 
-
 export const domain = z
 	.object({
 		host: z

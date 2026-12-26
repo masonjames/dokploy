@@ -241,6 +241,7 @@ describe("mechanizeDockerContainer", () => {
 
 	it("does not create a replacement when admission is lost during update", async () => {
 		const lockLoss = new Error("host build lock was lost");
+		const updateError = new Error("update interrupted");
 		let lockLost = false;
 		inspectMock.mockResolvedValue({
 			Spec: { TaskTemplate: { ForceUpdate: 0 } },
@@ -248,7 +249,7 @@ describe("mechanizeDockerContainer", () => {
 		});
 		updateMock.mockImplementation(async () => {
 			lockLost = true;
-			throw new Error("update interrupted");
+			throw updateError;
 		});
 		assertLockHeldMock.mockImplementation(() => {
 			if (lockLost) throw lockLoss;
@@ -256,7 +257,7 @@ describe("mechanizeDockerContainer", () => {
 
 		await expect(
 			mechanizeDockerContainer(createApplication(), buildAdmissionContext),
-		).rejects.toBe(lockLoss);
+		).rejects.toBe(updateError);
 
 		expect(updateMock).toHaveBeenCalledOnce();
 		expect(createServiceMock).not.toHaveBeenCalled();
@@ -429,7 +430,10 @@ describe("mechanizeDockerContainer", () => {
 			"rejects invalid shmSize %s before calling Docker",
 			async (shmSize) => {
 				await expect(
-					mechanizeDockerContainer(createApplication({ shmSize }), buildAdmissionContext),
+					mechanizeDockerContainer(
+						createApplication({ shmSize }),
+						buildAdmissionContext,
+					),
 				).rejects.toThrow("SHM size must be a positive safe integer in bytes");
 				expect(createServiceMock).not.toHaveBeenCalled();
 			},
@@ -487,7 +491,10 @@ describe("mechanizeDockerContainer", () => {
 		it("waits for the rollout to finish", async () => {
 			mockExistingService({});
 
-			await mechanizeDockerContainer(createApplication(), buildAdmissionContext);
+			await mechanizeDockerContainer(
+				createApplication(),
+				buildAdmissionContext,
+			);
 
 			expect(updateMock).toHaveBeenCalledWith(
 				expect.objectContaining({
@@ -530,7 +537,10 @@ describe("mechanizeDockerContainer", () => {
 			mockExistingService({});
 			listTasksMock.mockResolvedValueOnce([]);
 
-			await mechanizeDockerContainer(createApplication(), buildAdmissionContext);
+			await mechanizeDockerContainer(
+				createApplication(),
+				buildAdmissionContext,
+			);
 
 			expect(updateMock).toHaveBeenCalledTimes(1);
 			expect(waitForSwarmServiceUpdateMock).not.toHaveBeenCalled();
@@ -540,7 +550,10 @@ describe("mechanizeDockerContainer", () => {
 			mockExistingService({});
 			listTasksMock.mockRejectedValueOnce(new Error("listing failed"));
 
-			await mechanizeDockerContainer(createApplication(), buildAdmissionContext);
+			await mechanizeDockerContainer(
+				createApplication(),
+				buildAdmissionContext,
+			);
 
 			expect(waitForSwarmServiceUpdateMock).toHaveBeenCalledTimes(1);
 		});

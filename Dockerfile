@@ -1,10 +1,8 @@
 # syntax=docker/dockerfile:1
-FROM node:24.22.1-bookworm-slim@sha256:be8204d4bd327363357f532187b752ff62759c31bedf98e9e18fc08c9cbd605c AS base
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-RUN npm install -g npm@12.0.1
-RUN corepack enable
-RUN corepack prepare pnpm@10.34.9 --activate
+RUN npm install -g npm@12.0.1 pnpm@10.34.9
 
 FROM docker:29.7.2-cli@sha256:3f4743208d2338c934d7b8bcfbe1bb54c0b2355c510ad5e0f31c0c4a54bd704e AS docker-cli
 
@@ -62,17 +60,18 @@ RUN set -eu; for binary in rclone pack docker-buildx docker-compose; do \
     go version -m /out/pack | grep -Eq 'dep[[:space:]]+github.com/chainguard-dev/kaniko[[:space:]]+v1\.25\.20'
 
 # Compile JavaScript on the builder architecture; runtime dependencies stay target-native.
-FROM --platform=$BUILDPLATFORM node:24.22.1-bookworm-slim@sha256:be8204d4bd327363357f532187b752ff62759c31bedf98e9e18fc08c9cbd605c AS build
+FROM --platform=$BUILDPLATFORM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS build
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-RUN npm install -g npm@12.0.1 && corepack enable && corepack prepare pnpm@10.34.9 --activate
+RUN npm install -g npm@12.0.1 pnpm@10.34.9
 WORKDIR /usr/src/app
 
-RUN apt-get update && apt-get install -y python3 make g++ git python3-pip pkg-config libsecret-1-dev && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y python3 make g++ git pkg-config libsecret-1-dev && rm -rf /var/lib/apt/lists/*
 
 # Install dependencies from manifests first so source-only changes reuse the
 # frozen dependency layer without changing resolution or build inputs.
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs ./
+COPY patches ./patches
 COPY apps/api/package.json ./apps/api/package.json
 COPY apps/dokploy/package.json ./apps/dokploy/package.json
 COPY apps/schedules/package.json ./apps/schedules/package.json
@@ -83,29 +82,26 @@ COPY . .
 
 ENV NODE_ENV=production
 RUN pnpm --filter=./apps/dokploy run build
+RUN find apps/dokploy/dist-server -name "*.map" -delete
 
-# Install native add-ons for the runtime architecture before packaging the built app.
+# Install native add-ons for the runtime architecture without copying the source, so code changes reuse it.
 FROM base AS package
 WORKDIR /usr/src/app
-RUN apt-get update && apt-get install -y python3 make g++ git python3-pip pkg-config libsecret-1-dev && rm -rf /var/lib/apt/lists/*
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN apt-get update && apt-get install -y python3 make g++ git pkg-config libsecret-1-dev && rm -rf /var/lib/apt/lists/*
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs ./
+COPY patches ./patches
 COPY apps/api/package.json ./apps/api/package.json
 COPY apps/dokploy/package.json ./apps/dokploy/package.json
 COPY apps/schedules/package.json ./apps/schedules/package.json
 COPY packages/server/package.json ./packages/server/package.json
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
-COPY . .
-COPY --from=build /usr/src/app/apps/dokploy/dist ./apps/dokploy/dist
-COPY --from=build /usr/src/app/apps/dokploy/dist-server ./apps/dokploy/dist-server
-ENV NODE_ENV=production
 # Only the API server's externals are runtime dependencies; the UI and the SSR bundle are self-contained.
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm --filter=./apps/dokploy --prod deploy --legacy /prod/dokploy
 
-# Optional peers pnpm auto-installs for better-auth/drizzle adapters Dokploy never loads (Next, Prisma, SQLite, PGlite...).
-RUN cd /prod/dokploy/node_modules/.pnpm && rm -rf \
-    next@* @next+* prisma@* @prisma+* effect@* typescript@* @typescript+* \
-    @electric-sql+pglite@* better-sqlite3@* sharp@* @img+* rolldown@* @rolldown+* drizzle-kit@* esbuild@* @esbuild+*
+# Drops node-pty's Windows/macOS binaries (it is compiled for Linux above), type declarations, docs and sourcemaps.
+RUN rm -rf /prod/dokploy/node_modules/.pnpm/node-pty@*/node_modules/node-pty/prebuilds \
+    && find /prod/dokploy/node_modules/.pnpm -type f \( -name "*.d.ts" -o -name "*.d.mts" -o -name "*.d.cts" -o -name "*.map" -o -name "*.md" \) -delete
 
 FROM base AS dokploy
 WORKDIR /app
@@ -130,7 +126,7 @@ COPY --from=package /prod/dokploy/package.json ./package.json
 COPY --from=build /usr/src/app/apps/dokploy/dist ./dist
 COPY --from=build /usr/src/app/apps/dokploy/dist-server ./dist-server
 COPY --from=build /usr/src/app/apps/dokploy/drizzle ./drizzle
-COPY .env.production ./.env
+COPY apps/dokploy/.env.production.example ./.env
 
 # Install only the Docker client and its patched CLI plugins. Dokploy uses the
 # host socket and does not need a second daemon or rootless runtime in its image.
@@ -139,14 +135,12 @@ COPY --from=patched-tools /out/docker-buildx /usr/local/libexec/docker/cli-plugi
 COPY --from=patched-tools /out/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 COPY --from=patched-tools /out/rclone /usr/local/bin/rclone
 
-# Install Nixpacks and tsx
+# Install Nixpacks
 ARG NIXPACKS_VERSION=1.41.0
 RUN curl -sSL https://nixpacks.com/install.sh -o install.sh \
     && chmod +x install.sh \
     && ./install.sh \
-    && rm install.sh \
-    && pnpm install -g tsx \
-    && rm -rf /root/.cache/node/corepack
+    && rm install.sh
 
 # Install Railpack
 ARG RAILPACK_VERSION=0.39.0
@@ -169,5 +163,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=5 \
 # tini reaps HEALTHCHECK child processes that Node (as PID 1) leaves defunct.
 ENTRYPOINT ["/usr/bin/tini", "--"]
 
-# Ejecutar node directamente: pnpm como wrapper queda residente (~100MB RSS)
 CMD ["sh", "-c", "node -r dotenv/config dist-server/wait-for-postgres.mjs && node -r dotenv/config dist-server/migration.mjs && exec node -r dotenv/config dist-server/server.mjs"]

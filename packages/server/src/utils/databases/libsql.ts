@@ -1,10 +1,10 @@
+import { calculateServiceResources } from "@dokploy/server/services/resource-limit-profile";
 import type { InferResultType } from "@dokploy/server/types/with";
 import type { BuildAdmissionContext } from "@dokploy/server/utils/process/build-admission";
 import type { CreateServiceOptions, PortConfig } from "dockerode";
 import { resolveServiceNetworks } from "../../services/network";
 import { buildDokployLabels } from "../docker/dokploy-labels";
 import {
-	calculateResources,
 	generateBindMounts,
 	generateConfigContainer,
 	generateFileMounts,
@@ -32,14 +32,10 @@ export const buildLibsql = async (
 		externalPort,
 		externalGRPCPort,
 		externalAdminPort,
-		memoryLimit,
-		memoryReservation,
 		databaseUser,
 		databasePassword,
 		sqldNode,
 		sqldPrimaryUrl,
-		cpuLimit,
-		cpuReservation,
 		command,
 		mounts,
 		enableNamespaces,
@@ -66,12 +62,7 @@ export const buildLibsql = async (
 		UpdateConfig,
 		LogDriver,
 	} = generateConfigContainer(libsql);
-	const resources = calculateResources({
-		memoryLimit,
-		memoryReservation,
-		cpuLimit,
-		cpuReservation,
-	});
+	const resources = await calculateServiceResources(libsql, "libsql");
 	const envVariables = prepareEnvironmentVariables(
 		defaultLibsqlEnv,
 		libsql.environment.project.env,

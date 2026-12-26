@@ -51,7 +51,7 @@ export const pullImageUnderBuildAdmission = async ({
 		`docker pull ${quote([dockerImage])}`,
 	);
 	if (serverId) {
-		await execAsyncRemote(serverId, command, onData, context.signal);
+		await execAsyncRemote(serverId, command, onData, undefined, context.signal);
 	} else {
 		await execAsyncStream(command, onData, { signal: context.signal });
 	}
@@ -520,7 +520,7 @@ export const startServiceRemote = async (serverId: string, appName: string) => {
 				const command = await prepareCommand(
 					quote(["docker", "service", "scale", `${appName}=1`]),
 				);
-				await execAsyncRemote(serverId, command, undefined, signal);
+				await execAsyncRemote(serverId, command, undefined, undefined, signal);
 				assertLockHeld();
 			},
 		);

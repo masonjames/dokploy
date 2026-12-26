@@ -46,6 +46,10 @@ vi.mock("@dokploy/server/services/network", () => ({
 	resolveServiceNetworks: vi.fn(async () => []),
 }));
 
+vi.mock("@dokploy/server/services/resource-limit-profile", () => ({
+	calculateServiceResources: vi.fn(async () => ({})),
+}));
+
 vi.mock("@dokploy/server/services/registry", () => ({
 	findRegistryByIdWithCredentials: vi.fn(),
 	safeDockerLoginCommand: vi.fn(
@@ -211,6 +215,7 @@ describe("application rollback build admission", () => {
 				expect(execAsyncRemote).toHaveBeenCalledWith(
 					serverId,
 					admittedLoginCommand,
+					undefined,
 					undefined,
 					state.signal,
 				);

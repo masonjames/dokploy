@@ -161,6 +161,7 @@ export const getBitbucketRepositories = async (bitbucketId?: string) => {
 		bitbucketProvider.bitbucketUsername;
 	let url = `https://api.bitbucket.org/2.0/repositories/${username}?pagelen=100`;
 	let repositories: {
+		uuid: string;
 		name: string;
 		url: string;
 		slug: string;
@@ -184,6 +185,7 @@ export const getBitbucketRepositories = async (bitbucketId?: string) => {
 			const data = await response.json();
 
 			const mappedData = data.values.map((repo: any) => ({
+				uuid: repo.uuid,
 				name: repo.name,
 				url: repo.links.html.href,
 				slug: repo.slug,

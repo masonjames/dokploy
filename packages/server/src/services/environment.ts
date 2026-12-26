@@ -48,6 +48,11 @@ export const findEnvironmentById = async (environmentId: string) => {
 		with: {
 			applications: {
 				with: {
+					domains: {
+						columns: { host: true },
+						orderBy: (domain, { asc }) => [asc(domain.createdAt)],
+						limit: 1,
+					},
 					server: {
 						columns: {
 							name: true,
@@ -157,6 +162,11 @@ export const findEnvironmentById = async (environmentId: string) => {
 			},
 			compose: {
 				with: {
+					domains: {
+						columns: { host: true },
+						orderBy: (domain, { asc }) => [asc(domain.createdAt)],
+						limit: 1,
+					},
 					server: {
 						columns: {
 							name: true,

@@ -7,6 +7,7 @@ interface AuthenticatedGitCloneOptions {
 	enableSubmodules: boolean;
 	outputPath: string;
 	password: string | null | undefined;
+	pullRequestNumber?: string | null;
 	username: string | null | undefined;
 }
 
@@ -60,6 +61,7 @@ export const getAuthenticatedGitCloneCommand = ({
 	enableSubmodules,
 	outputPath,
 	password,
+	pullRequestNumber,
 	username,
 }: AuthenticatedGitCloneOptions) => {
 	const {
@@ -71,6 +73,19 @@ export const getAuthenticatedGitCloneCommand = ({
 	const safePassword = requireSingleLineCredential("Git credential", password);
 	const nonce = randomUUID().replaceAll("-", "");
 	const recurseSubmodules = enableSubmodules ? "--recurse-submodules" : "";
+	const git = `git -C ${shellQuote(outputPath)}`;
+	// A fork's branch doesn't exist in this repository, but GitHub exposes every pull request here as refs/pull/<n>/head.
+	const checkout = pullRequestNumber
+		? [
+				`${git} init -q`,
+				`${git} remote add origin ${shellQuote(safeCloneUrl)}`,
+				`${git} fetch --depth 1 --progress origin ${shellQuote(`refs/pull/${pullRequestNumber}/head`)}`,
+				`${git} checkout -q FETCH_HEAD`,
+				...(enableSubmodules
+					? [`${git} submodule update --init --recursive --depth 1`]
+					: []),
+			].join("\n")
+		: `git clone --branch ${shellQuote(branch)} --depth 1 ${recurseSubmodules} --progress -- ${shellQuote(safeCloneUrl)} ${shellQuote(outputPath)}`;
 
 	return `
 : "\${DOKPLOY_BUILD_TMPDIR:?DOKPLOY_BUILD_TMPDIR is required for authenticated git clones}"
@@ -125,7 +140,7 @@ export GIT_CONFIG_VALUE_2=false
 export GIT_ASKPASS=/bin/false
 export GIT_ASKPASS_REQUIRE=force
 export GIT_TERMINAL_PROMPT=0
-git clone --branch ${shellQuote(branch)} --depth 1 ${recurseSubmodules} --progress -- ${shellQuote(safeCloneUrl)} ${shellQuote(outputPath)}
+${checkout}
 _dokploy_git_cleanup
 trap - EXIT HUP INT TERM
 unset DOKPLOY_GIT_USERNAME_FILE DOKPLOY_GIT_PASSWORD_FILE DOKPLOY_GIT_EXPECTED_PROTOCOL DOKPLOY_GIT_EXPECTED_HOST GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0 GIT_CONFIG_KEY_1 GIT_CONFIG_VALUE_1 GIT_CONFIG_KEY_2 GIT_CONFIG_VALUE_2 GIT_ASKPASS GIT_ASKPASS_REQUIRE GIT_TERMINAL_PROMPT

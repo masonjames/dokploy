@@ -16,6 +16,20 @@ vi.mock("@dokploy/server/utils/process/execAsync", () => ({
 	execAsyncRemote: vi.fn(),
 }));
 
+vi.mock(
+	"@dokploy/server/utils/process/build-admission",
+	async (importOriginal) => ({
+		...(await importOriginal<object>()),
+		withHostBuildAdmission: vi.fn(async (_options, callback) =>
+			callback({
+				assertLockHeld: () => {},
+				prepareCommand: async (command: string) => command,
+				signal: new AbortController().signal,
+			}),
+		),
+	}),
+);
+
 vi.mock("@dokploy/server/db", () => ({
 	db: {
 		query: {

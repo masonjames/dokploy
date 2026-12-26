@@ -46,13 +46,7 @@ export async function dockerLogin(
 	try {
 		if (serverId && serverId !== "none") {
 			const command = `docker login ${shEscape(registryUrl)} --username ${shEscape(username)} --password-stdin`;
-			await execAsyncRemote(
-				serverId,
-				command,
-				undefined,
-				undefined,
-				password ?? "",
-			);
+			await execAsyncRemote(serverId, command, undefined, password ?? "");
 		} else {
 			await execFileAsync("docker", args, {
 				input: password ?? "",
