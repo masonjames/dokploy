@@ -5,6 +5,7 @@ import {
 	buildAppName,
 	mysql,
 } from "@dokploy/server/db/schema";
+import { resolveServiceResources } from "@dokploy/server/services/resource-limit-profile";
 import { generatePassword } from "@dokploy/server/templates";
 import { buildMysql } from "@dokploy/server/utils/databases/mysql";
 import {
@@ -157,6 +158,10 @@ export const deployMySql = async (
 				context.assertLockHeld();
 			},
 		);
+		for (const line of (await resolveServiceResources(mysql, "mysql"))
+			.adjustments) {
+			onData?.(line);
+		}
 		await waitForSwarmServiceConvergence(mysql.appName, mysql.serverId);
 		await updateMySqlById(mysqlId, {
 			applicationStatus: "done",

@@ -1,7 +1,9 @@
+import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
 	clients: [] as Array<{ end: ReturnType<typeof vi.fn> }>,
+	execResult: [] as [Error?, unknown?],
 }));
 
 vi.mock("@dokploy/server/services/server", () => ({
@@ -38,25 +40,66 @@ vi.mock("ssh2", () => ({
 			return this;
 		}
 
-		exec(_command: string, callback: (error: Error, stream?: unknown) => void) {
-			callback(new Error("fixture exec failure"));
+		off() {
+			return this;
+		}
+
+		exec(
+			_command: string,
+			callback: (error?: Error, stream?: unknown) => void,
+		) {
+			callback(...state.execResult);
 		}
 	},
 }));
 
 import { execAsyncRemote } from "@dokploy/server/utils/process/execAsync";
 
-describe("execAsyncRemote cleanup", () => {
-	it("removes the abort listener and closes SSH when exec setup fails", async () => {
+const createChannel = () =>
+	Object.assign(new EventEmitter(), {
+		stderr: new EventEmitter(),
+		close: vi.fn(),
+	});
+
+describe("execAsyncRemote abort", () => {
+	it("leaves no abort listener when exec setup fails", async () => {
+		state.execResult = [new Error("fixture exec failure")];
 		const controller = new AbortController();
-		const removeSpy = vi.spyOn(controller.signal, "removeEventListener");
+		const addSpy = vi.spyOn(controller.signal, "addEventListener");
 
 		await expect(
-			execAsyncRemote("server-id", "true", undefined, controller.signal),
-		).rejects.toThrow("Remote command execution failed: fixture exec failure");
+			execAsyncRemote(
+				"server-id",
+				"true",
+				undefined,
+				undefined,
+				controller.signal,
+			),
+		).rejects.toThrow("SSH connection error: fixture exec failure");
 
+		expect(addSpy).not.toHaveBeenCalled();
+	});
+
+	it("closes only its own channel, not the shared connection", async () => {
+		const channel = createChannel();
+		state.execResult = [undefined, channel];
+		const controller = new AbortController();
+		const removeSpy = vi.spyOn(controller.signal, "removeEventListener");
+		const command = execAsyncRemote(
+			"server-id",
+			"true",
+			undefined,
+			undefined,
+			controller.signal,
+		);
+		await vi.waitFor(() => expect(channel.listenerCount("data")).toBe(1));
+
+		controller.abort();
+
+		await expect(command).rejects.toThrow("build lock loss");
+		expect(channel.close).toHaveBeenCalledOnce();
+		expect(state.clients.at(-1)?.end).not.toHaveBeenCalled();
+		channel.emit("close", null);
 		expect(removeSpy).toHaveBeenCalledWith("abort", expect.any(Function));
-		expect(state.clients).toHaveLength(1);
-		expect(state.clients[0]?.end).toHaveBeenCalledOnce();
 	});
 });

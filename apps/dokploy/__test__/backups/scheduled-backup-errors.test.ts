@@ -3,11 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
 	runComposeBackup: vi.fn(),
+	findBackupById: vi.fn(),
 	findVolumeBackupById: vi.fn(),
 }));
 
 vi.mock("@dokploy/server/utils/backups/compose", () => ({
 	runComposeBackup: mocks.runComposeBackup,
+}));
+
+vi.mock("@dokploy/server/services/backup", () => ({
+	findBackupById: mocks.findBackupById,
 }));
 
 vi.mock("@dokploy/server/services/volume-backups", () => ({
@@ -42,13 +47,12 @@ describe("scheduled backup failures", () => {
 		mocks.runComposeBackup.mockRejectedValueOnce(
 			new Error("failed: rclone --s3-secret-access-key=hunter2 rcat"),
 		);
-		scheduleBackup({
-			backupId: "backup-1",
-			schedule: "0 0 1 1 *",
+		mocks.findBackupById.mockResolvedValueOnce({
 			backupType: "compose",
 			databaseType: "mysql",
 			compose: { serverId: null },
-		} as any);
+		});
+		scheduleBackup({ backupId: "backup-1", schedule: "0 0 1 1 *" } as never);
 
 		await expect(invoke("backup-1")).resolves.toBeUndefined();
 

@@ -1,15 +1,11 @@
 import { createWriteStream } from "node:fs";
 import path from "node:path";
-import { IS_CLOUD, paths } from "@dokploy/server/constants";
-import { getDokployUrl } from "@dokploy/server/services/admin";
+import { paths } from "@dokploy/server/constants";
 import {
 	createServerDeployment,
 	updateDeploymentStatus,
 } from "@dokploy/server/services/deployment";
-import {
-	findServerById,
-	updateServerById,
-} from "@dokploy/server/services/server";
+import { findServerById } from "@dokploy/server/services/server";
 import {
 	getDefaultMiddlewares,
 	getDefaultServerTraefikConfig,
@@ -21,15 +17,8 @@ import {
 import slug from "slugify";
 import { Client } from "ssh2";
 import { recreateDirectory } from "../utils/filesystem/directory";
-import { setupMonitoring } from "./monitoring-setup";
-
-const generateToken = () => {
-	const array = new Uint8Array(64);
-	crypto.getRandomValues(array);
-	return Array.from(array, (byte) => byte.toString(16).padStart(2, "0")).join(
-		"",
-	);
-};
+import { retireSshConnections } from "../utils/process/sshPool";
+import { deployAgent } from "./monitoring-setup";
 
 export const slugify = (text: string | undefined) => {
 	if (!text) {
@@ -61,8 +50,6 @@ export const serverSetup = async (
 
 	const fullPath = path.join(LOGS_PATH, slugifyName);
 
-	await recreateDirectory(fullPath);
-
 	const deployment = await createServerDeployment({
 		serverId: server.serverId,
 		title: "Setup Server",
@@ -79,6 +66,8 @@ export const serverSetup = async (
 	};
 
 	try {
+		await recreateDirectory(fullPath);
+
 		const isBuildServer = server.serverType === "build";
 		onData?.(
 			isBuildServer
@@ -87,28 +76,14 @@ export const serverSetup = async (
 		);
 		await installRequirements(serverId, onData);
 
-		if (IS_CLOUD) {
+		if (!isBuildServer) {
 			onData?.("\nConfiguring Monitoring: 🔄\n");
-
-			const baseUrl = await getDokployUrl();
-			const token = generateToken();
-			const urlCallback = `${baseUrl}/api/trpc/notification.receiveNotification`;
-
-			// Update server with monitoring configuration
-			await updateServerById(serverId, {
-				metricsConfig: {
-					server: {
-						...server.metricsConfig.server,
-						token: token,
-						urlCallback: urlCallback,
-						cronJob: server.metricsConfig.server.cronJob || "0 0 * * *",
-					},
-					containers: server.metricsConfig.containers,
-				},
-			});
-
-			await setupMonitoring(serverId);
-			onData?.("\nMonitoring Configured: ✅\n");
+			try {
+				await deployAgent(serverId);
+				onData?.("\nMonitoring Configured: ✅\n");
+			} catch (error) {
+				onData?.(`\nMonitoring could not be configured: ${error} ❌\n`);
+			}
 		}
 
 		await updateDeploymentStatus(deployment.deploymentId, "done");
@@ -333,6 +308,8 @@ const installRequirements = async (
 					stream
 						.on("close", () => {
 							client.end();
+							// Open connections don't see the docker group the setup just added.
+							retireSshConnections(serverId);
 							resolve();
 						})
 						.on("data", (data: string) => {

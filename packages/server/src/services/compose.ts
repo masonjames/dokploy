@@ -1,4 +1,3 @@
-import { quote } from "shell-quote";
 import { join } from "node:path";
 import { paths } from "@dokploy/server/constants";
 import { db } from "@dokploy/server/db";
@@ -36,6 +35,7 @@ import {
 	execAsync,
 	execAsyncRemote,
 } from "@dokploy/server/utils/process/execAsync";
+import { cloneAzureDevopsRepository } from "@dokploy/server/utils/providers/azure-devops";
 import { cloneBitbucketRepository } from "@dokploy/server/utils/providers/bitbucket";
 import {
 	cloneGitRepository,
@@ -47,10 +47,12 @@ import { cloneGitlabRepository } from "@dokploy/server/utils/providers/gitlab";
 import { getCreateComposeFileCommand } from "@dokploy/server/utils/providers/raw";
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
+import { quote } from "shell-quote";
 import type { z } from "zod";
 import { ExecError } from "../utils/process/ExecError";
 import { getDokployUrl } from "./admin";
 import {
+	appendDeploymentLog,
 	createDeploymentCompose,
 	updateDeployment,
 	updateDeploymentStatus,
@@ -59,6 +61,10 @@ import {
 import { generateApplyPatchesCommand } from "./patch";
 import { validUniqueServerAppName } from "./project";
 import { loginOrganizationRegistries } from "./registry";
+import {
+	assertComposeCommandAllowed,
+	enforceComposeResourceLimits,
+} from "./resource-limit-profile";
 
 export type Compose = typeof compose.$inferSelect;
 
@@ -167,6 +173,7 @@ export const findComposeById = async (composeId: string) => {
 					refreshToken: false,
 				},
 			},
+			azureDevops: { columns: { personalAccessToken: false } },
 			server: true,
 			backups: {
 				with: {
@@ -207,6 +214,7 @@ export const loadServices = async (
 					await execAsyncRemote(
 						compose.serverId,
 						admittedCommand,
+						undefined,
 						undefined,
 						signal,
 					);
@@ -261,6 +269,20 @@ export const updateCompose = async (
 	return composeResult[0];
 };
 
+const runWithComposeLimits = async (
+	compose: Parameters<typeof enforceComposeResourceLimits>[0],
+	run: () => Promise<unknown>,
+) => {
+	try {
+		await run();
+	} catch (error) {
+		// A failed `up` can leave some containers running; cap them before failing.
+		await enforceComposeResourceLimits(compose).catch(() => undefined);
+		throw error;
+	}
+	return enforceComposeResourceLimits(compose);
+};
+
 export const deployCompose = async ({
 	composeId,
 	titleLog = "Manual deployment",
@@ -274,9 +296,7 @@ export const deployCompose = async ({
 }) => {
 	const compose = await findComposeById(composeId);
 
-	const buildLink = `${await getDokployUrl()}/dashboard/project/${
-		compose.environment.projectId
-	}/environment/${compose.environmentId}/services/compose/${compose.composeId}?tab=deployments`;
+	const buildLink = `${await getDokployUrl()}/project/${compose.environment.projectId}?environmentId=${compose.environmentId}&service=${compose.composeId}&tab=deployments`;
 	const deployment = await createDeploymentCompose({
 		composeId: composeId,
 		title: titleLog,
@@ -288,7 +308,7 @@ export const deployCompose = async ({
 			...compose,
 			type: "compose" as const,
 		};
-		await withHostBuildAdmission(
+		const applied = await withHostBuildAdmission(
 			{ serverId: compose.serverId, operation: "compose-deploy" },
 			async ({ prepareCommand, signal }) => {
 				const execute = async (commandToExecute: string) => {
@@ -297,6 +317,7 @@ export const deployCompose = async ({
 						await execAsyncRemote(
 							compose.serverId,
 							admittedCommand,
+							undefined,
 							undefined,
 							signal,
 						);
@@ -316,6 +337,8 @@ export const deployCompose = async ({
 					command += await cloneGitRepository(entity);
 				} else if (compose.sourceType === "gitea") {
 					command += await cloneGiteaRepository(entity);
+				} else if (compose.sourceType === "azure-devops") {
+					command += await cloneAzureDevopsRepository(entity);
 				} else if (compose.sourceType === "raw") {
 					command += getCreateComposeFileCommand(entity);
 				}
@@ -340,11 +363,15 @@ export const deployCompose = async ({
 					compose.serverId,
 					deployment.logPath,
 				);
+				await assertComposeCommandAllowed(compose);
 				command = "set -e;";
 				command += await getBuildComposeCommand(entity);
-				await execute(`(${command}) >> ${deployment.logPath} 2>&1`);
+				return runWithComposeLimits(compose, () =>
+					execute(`(${command}) >> ${deployment.logPath} 2>&1`),
+				);
 			},
 		);
+		await appendDeploymentLog(deployment, compose.serverId, applied);
 
 		await updateDeploymentStatus(deployment.deploymentId, "done");
 		await updateCompose(composeId, {
@@ -357,6 +384,7 @@ export const deployCompose = async ({
 			applicationType: "compose",
 			buildLink,
 			organizationId: compose.environment.project.organizationId,
+			projectId: compose.environment.project.projectId,
 			domains: compose.domains,
 			environmentName: compose.environment.name,
 		});
@@ -378,6 +406,7 @@ export const deployCompose = async ({
 			errorMessage,
 			buildLink,
 			organizationId: compose.environment.project.organizationId,
+			projectId: compose.environment.project.projectId,
 		});
 		throw error;
 	} finally {
@@ -417,7 +446,7 @@ export const rebuildCompose = async ({
 	});
 
 	try {
-		await withHostBuildAdmission(
+		const applied = await withHostBuildAdmission(
 			{ serverId: compose.serverId, operation: "compose-rebuild" },
 			async ({ prepareCommand, signal }) => {
 				const execute = async (commandToExecute: string) => {
@@ -426,6 +455,7 @@ export const rebuildCompose = async ({
 						await execAsyncRemote(
 							compose.serverId,
 							admittedCommand,
+							undefined,
 							undefined,
 							signal,
 						);
@@ -461,11 +491,15 @@ export const rebuildCompose = async ({
 					compose.serverId,
 					deployment.logPath,
 				);
+				await assertComposeCommandAllowed(compose);
 				command = "set -e;";
 				command += await getBuildComposeCommand(compose);
-				await execute(`(${command}) >> ${deployment.logPath} 2>&1`);
+				return runWithComposeLimits(compose, () =>
+					execute(`(${command}) >> ${deployment.logPath} 2>&1`),
+				);
 			},
 		);
+		await appendDeploymentLog(deployment, compose.serverId, applied);
 
 		await updateDeploymentStatus(deployment.deploymentId, "done");
 		await updateCompose(composeId, {
@@ -607,6 +641,7 @@ export const startCompose = async (composeId: string) => {
 									compose.serverId,
 									admittedCommand,
 									undefined,
+									undefined,
 									signal,
 								)
 							: execAsync(admittedCommand, { signal });
@@ -614,8 +649,11 @@ export const startCompose = async (composeId: string) => {
 					const { stdout } = await run(
 						getDeployedComposeConfigCommand(compose.appName),
 					);
-					await run(
-						getStartComposeCommand(compose, parseDeployedComposeConfig(stdout)),
+					const deployed = parseDeployedComposeConfig(stdout);
+					// Only a first start runs the custom command; later starts reuse the deployed project.
+					if (!deployed) await assertComposeCommandAllowed(compose);
+					await runWithComposeLimits(compose, () =>
+						run(getStartComposeCommand(compose, deployed)),
 					);
 				},
 			);

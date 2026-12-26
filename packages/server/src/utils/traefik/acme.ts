@@ -41,7 +41,6 @@ export const writeAcmeFile = async (
 			serverId,
 			`cat > ${quote([tmp])} && chmod 600 ${quote([tmp])} && mv ${quote([tmp])} ${quote([file])}`,
 			undefined,
-			undefined,
 			content,
 		);
 		return;

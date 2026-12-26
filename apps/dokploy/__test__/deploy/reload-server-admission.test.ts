@@ -64,6 +64,7 @@ import {
 	execAsyncRemote,
 } from "@dokploy/server/utils/process/execAsync";
 import { audit } from "@/server/api/utils/audit";
+import packageInfo from "../../package.json";
 
 const { settingsRouter } = await import("@/server/api/routers/settings");
 const caller = settingsRouter.createCaller({
@@ -96,7 +97,7 @@ describe("governed Dokploy reload", () => {
 		expect(mocks.reloadDockerResource).toHaveBeenCalledWith(
 			"dokploy",
 			undefined,
-			"v0.31.0",
+			packageInfo.version,
 		);
 		expect(audit).toHaveBeenCalledOnce();
 	});

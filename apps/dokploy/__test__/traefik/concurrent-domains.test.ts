@@ -9,14 +9,12 @@ import { parse } from "yaml";
 
 const remoteFiles = vi.hoisted(() => new Map<string, string>());
 
-vi.mock("@dokploy/server/utils/process/execAsync", async (importOriginal) => {
-	const actual =
-		await importOriginal<
-			typeof import("@dokploy/server/utils/process/execAsync")
-		>();
+vi.mock("@dokploy/server/utils/process/execAsync", () => {
+	// Not importOriginal: the original loads the Caddy modules, which would keep its unmocked exports.
 	const delay = () => new Promise((r) => setTimeout(r, Math.random() * 10));
 	return {
-		...actual,
+		ExecError: class ExecError extends Error {},
+		execAsync: vi.fn(),
 		execAsyncRemote: vi.fn(async (_serverId: string, command: string) => {
 			await delay();
 			const file = command.match(/cat '?([^';\s]+)/)?.[1];

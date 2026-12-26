@@ -66,6 +66,7 @@ describe("admitted image pull", () => {
 			"database-server",
 			expect.stringMatching(/^OWNED:docker pull /),
 			undefined,
+			undefined,
 			signal,
 		);
 		expect(context.assertLockHeld).toHaveBeenCalledTimes(4);

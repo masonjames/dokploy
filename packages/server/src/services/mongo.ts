@@ -6,6 +6,7 @@ import {
 	compose,
 	mongo,
 } from "@dokploy/server/db/schema";
+import { resolveServiceResources } from "@dokploy/server/services/resource-limit-profile";
 import { generatePassword } from "@dokploy/server/templates";
 import { buildMongo } from "@dokploy/server/utils/databases/mongo";
 import {
@@ -174,6 +175,10 @@ export const deployMongo = async (
 				context.assertLockHeld();
 			},
 		);
+		for (const line of (await resolveServiceResources(mongo, "mongo"))
+			.adjustments) {
+			onData?.(line);
+		}
 		await waitForSwarmServiceConvergence(mongo.appName, mongo.serverId);
 		await updateMongoById(mongoId, {
 			applicationStatus: "done",

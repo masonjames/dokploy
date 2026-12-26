@@ -1,5 +1,5 @@
-import type { BuildAdmissionContext } from "../process/build-admission";
 import { withPreviewDeploymentLock } from "../../services/preview-deployment";
+import type { BuildAdmissionContext } from "../process/build-admission";
 import { type ApplicationNested, mechanizeDockerContainer } from ".";
 
 export const mechanizePreviewDockerContainer = async (

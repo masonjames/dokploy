@@ -88,6 +88,7 @@ describe("reconnectServicesToTraefik", () => {
 			"server-id",
 			'docker network connect remote-compose $(docker ps --filter "name=dokploy-traefik" -q) >/dev/null 2>&1 || true\n',
 			undefined,
+			undefined,
 			mocks.signal,
 		);
 		expect(mocks.execAsync).not.toHaveBeenCalled();

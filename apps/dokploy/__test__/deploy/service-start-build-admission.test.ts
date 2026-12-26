@@ -72,6 +72,7 @@ describe("service start build admission", () => {
 			"remote-server",
 			"ADMITTED:docker service scale 'remote service;unexpected=1'",
 			undefined,
+			undefined,
 			signal,
 		);
 		expect(assertLockHeld).toHaveBeenCalledTimes(2);

@@ -22,8 +22,8 @@ current_snapshot = json.loads(
     (ROOT / "apps/dokploy/drizzle/meta/0190_snapshot.json").read_text()
 )
 
-assert package["version"] == "v0.31.12"
-assert [entry["tag"] for entry in journal[-28:]] == [
+assert package["version"] == "v0.32.0"
+assert [entry["tag"] for entry in journal[-40:]] == [
     "0186_heavy_mathemanic",
     "0187_grey_domino",
     "0188_crazy_lionheart",
@@ -52,8 +52,20 @@ assert [entry["tag"] for entry in journal[-28:]] == [
     "0211_backup_encryption",
     "0212_project_assignments",
     "0213_org_sign_in_requirement",
+    "0214_easy_fat_cobra",
+    "0215_agent_monitoring",
+    "0216_azure_devops",
+    "0217_s3_env_auth_organization",
+    "0218_git_provider_repository_exclusions",
+    "0219_resource_limit_profiles",
+    "0220_mcp_oauth",
+    "0221_api_key_access",
+    "0222_damp_famine",
+    "0223_preview_deployments_branches",
+    "0224_notification_project_ids",
+    "0225_audit_log_context",
 ]
-assert all(a["when"] < b["when"] for a, b in zip(journal[-28:], journal[-27:]))
+assert all(a["when"] < b["when"] for a, b in zip(journal[-40:], journal[-39:]))
 for statement in (
     'ADD VALUE \'porkbun\'',
     'ADD VALUE \'phase\'',
@@ -70,7 +82,7 @@ assert "dockerId" in current_snapshot["tables"]["public.network"]["columns"]
 assert "onboardingCompletedAt" in current_snapshot["tables"]["public.user"]["columns"]
 
 # Drizzle skips migrations older than the installed timestamp; preserve the fork chain.
-for number in range(191, 214):
+for number in range(191, 226):
     snapshot = json.loads(
         (ROOT / f"apps/dokploy/drizzle/meta/{number:04}_snapshot.json").read_text()
     )
@@ -120,7 +132,7 @@ for source_root in ("packages/server/src", "apps/dokploy"):
         assert not magic_link_use.search(source.read_text(errors="ignore")), source
 assert "pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271" in workflow
 assert "actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e" in workflow
-assert re.search(r"Set up pnpm.*?version: 10\.34\.9", workflow, re.DOTALL)
+assert re.search(r"Set up pnpm.*?version: 10\.34\.10", workflow, re.DOTALL)
 assert workflow.index("Inventory unresolved critical vulnerabilities") < workflow.index("Enforce critical vulnerability threshold before publication")
 assert workflow.index("Enforce critical vulnerability threshold before publication") < workflow.index("Build and push immutable image")
 assert "image-ref: local/mason-dokploy:${{ github.sha }}" in workflow
@@ -131,7 +143,7 @@ assert re.search(
 )
 
 assert re.search(
-    r"^FROM node:24\.22\.1-bookworm-slim@sha256:[0-9a-f]{64} AS base$",
+    r"^FROM node:26\.15\.1-bookworm-slim@sha256:[0-9a-f]{64} AS base$",
     dockerfile,
     re.MULTILINE,
 )
@@ -161,12 +173,13 @@ assert "ARG RAILPACK_VERSION=0.39.0" in dockerfile
 for binary in ("docker-buildx", "docker-compose", "rclone", "pack"):
     assert f"COPY --from=patched-tools /out/{binary} " in dockerfile
 assert 'org.opencontainers.image.revision="$SOURCE_REVISION"' in dockerfile
-assert dockerfile.index("COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./") < dockerfile.index("pnpm install --frozen-lockfile")
+assert dockerfile.index("COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs ./") < dockerfile.index("pnpm install --frozen-lockfile")
 assert dockerfile.index("pnpm install --frozen-lockfile") < dockerfile.index("COPY . .")
-assert "FROM --platform=$BUILDPLATFORM node:24.22.1-bookworm-slim@sha256:" in dockerfile
+assert "FROM --platform=$BUILDPLATFORM node:26.15.1-bookworm-slim@sha256:" in dockerfile
 package_stage = dockerfile.split("FROM base AS package\n", 1)[1].split("FROM base AS dokploy", 1)[0]
 assert "pnpm install --frozen-lockfile" in package_stage
-assert "COPY --from=build /usr/src/app/apps/dokploy/dist-server" in package_stage
+assert "COPY . ." not in package_stage
+assert "COPY --from=build /usr/src/app/apps/dokploy/dist-server ./dist-server" in dockerfile
 assert "COPY --from=package /prod/dokploy/node_modules ./node_modules" in dockerfile
 assert "COPY --from=build /prod/dokploy/node_modules" not in dockerfile
 

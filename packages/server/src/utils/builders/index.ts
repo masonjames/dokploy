@@ -4,6 +4,7 @@ import {
 } from "@dokploy/server/db/schema/utils";
 import { resolveServiceNetworks } from "@dokploy/server/services/network";
 import { findRegistryByIdWithCredentials } from "@dokploy/server/services/registry";
+import { calculateServiceResources } from "@dokploy/server/services/resource-limit-profile";
 import type { InferResultType } from "@dokploy/server/types/with";
 import type { BuildAdmissionContext } from "@dokploy/server/utils/process/build-admission";
 import type { CreateServiceOptions } from "dockerode";
@@ -14,7 +15,6 @@ import {
 	waitForSwarmServiceUpdate,
 } from "../docker/swarm-update";
 import {
-	calculateResources,
 	generateBindMounts,
 	generateConfigContainer,
 	generateFileMounts,
@@ -56,6 +56,7 @@ const assertSafeBuildFields = (application: ApplicationNested) => {
 		buildPath: application.buildPath,
 		gitlabBuildPath: application.gitlabBuildPath,
 		giteaBuildPath: application.giteaBuildPath,
+		azureDevopsBuildPath: application.azureDevopsBuildPath,
 		bitbucketBuildPath: application.bitbucketBuildPath,
 		customGitBuildPath: application.customGitBuildPath,
 		dropBuildPath: application.dropBuildPath,
@@ -130,26 +131,9 @@ export const mechanizeDockerContainer = async (
 ) => {
 	const application = await withResolvedVaultRefs(rawApplication);
 	context.assertLockHeld();
-	const {
-		appName,
-		env,
-		mounts,
-		cpuLimit,
-		memoryLimit,
-		memoryReservation,
-		cpuReservation,
-		shmSize,
-		command,
-		args,
-		ports,
-	} = application;
+	const { appName, env, mounts, shmSize, command, args, ports } = application;
 
-	const resources = calculateResources({
-		memoryLimit,
-		memoryReservation,
-		cpuLimit,
-		cpuReservation,
-	});
+	const resources = await calculateServiceResources(application, "application");
 
 	const volumesMount = generateVolumeMounts(mounts);
 
