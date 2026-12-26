@@ -132,7 +132,7 @@ for source_root in ("packages/server/src", "apps/dokploy"):
         assert not magic_link_use.search(source.read_text(errors="ignore")), source
 assert "pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271" in workflow
 assert "actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e" in workflow
-assert re.search(r"Set up pnpm.*?version: 10\.34\.9", workflow, re.DOTALL)
+assert re.search(r"Set up pnpm.*?version: 10\.34\.10", workflow, re.DOTALL)
 assert workflow.index("Inventory unresolved critical vulnerabilities") < workflow.index("Enforce critical vulnerability threshold before publication")
 assert workflow.index("Enforce critical vulnerability threshold before publication") < workflow.index("Build and push immutable image")
 assert "image-ref: local/mason-dokploy:${{ github.sha }}" in workflow

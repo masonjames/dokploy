@@ -2,7 +2,7 @@
 FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-RUN npm install -g npm@12.0.1 pnpm@10.34.9
+RUN npm install -g npm@12.0.1 pnpm@10.34.10
 
 FROM docker:29.7.2-cli@sha256:3f4743208d2338c934d7b8bcfbe1bb54c0b2355c510ad5e0f31c0c4a54bd704e AS docker-cli
 
@@ -63,7 +63,7 @@ RUN set -eu; for binary in rclone pack docker-buildx docker-compose; do \
 FROM --platform=$BUILDPLATFORM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS build
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-RUN npm install -g npm@12.0.1 pnpm@10.34.9
+RUN npm install -g npm@12.0.1 pnpm@10.34.10
 WORKDIR /usr/src/app
 
 RUN apt-get update && apt-get install -y python3 make g++ git pkg-config libsecret-1-dev && rm -rf /var/lib/apt/lists/*
