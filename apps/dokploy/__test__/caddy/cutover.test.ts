@@ -76,12 +76,14 @@ inspect)
 	*RestartCount*) echo "$(get "$4" status) $(get "$4" count)" ;;
 	*Networks*) get "$4" networks ;;
 	*Config.Image*) get "$4" image ;;
+	*RestartPolicy*) get "$4" restart ;;
 	*) get "$4" status ;;
 	esac ;;
 update) exists "$4" && [ ! -e "$STATE/locked-$4" ] && put "$4" restart "$3" ;;
 stop) exists "$2" && put "$2" status exited ;;
 start)
 	exists "$2" || exit 1
+	[ ! -e "$STATE/autosaves" ] || [ "$(get "$2" image)" != new ] || echo new > "$AUTOSAVE"
 	if [ -e "$STATE/crashes-$2" ] || { [ -e "$STATE/crashes-new" ] && [ "$(get "$2" image)" = new ]; }; then put "$2" status restarting; put "$2" count 1
 	else put "$2" status running; put "$2" count 0; fi ;;
 rm) shift; for name; do [ "$name" = -f ] || rm -f "$STATE/$name".*; done ;;
@@ -153,6 +155,7 @@ describe("the switch scripts", () => {
 					NODE_ENV: "test",
 					PATH: `${join(folder, "bin")}:/usr/bin:/bin`,
 					STATE: state,
+					AUTOSAVE: join(caddyPath, "config/caddy/autosave.json"),
 				},
 			},
 		);
@@ -311,7 +314,7 @@ describe("the switch scripts", () => {
 		const { status, stderr } = run(updateCaddyScript);
 		expect(status).toBe(1);
 		expect(stderr).toBe(
-			"The new Caddy did not start, so the previous one is serving again",
+			"The update did not finish, so the previous Caddy is serving again",
 		);
 		expect(serving()).toBe("caddy:2.10.2 running always");
 		expect(leftovers()).toEqual([]);
@@ -320,25 +323,69 @@ describe("the switch scripts", () => {
 		).toBe("old");
 	});
 
-	it("update: does nothing to a Caddy that is current or not running", () => {
+	it("update: leaves no saved config of the new Caddy behind where the old one had none", () => {
 		container(CADDY, "running", "always");
-		put(`${CADDY}.image`, NEW);
-		expect(run(updateCaddyScript).stdout).toBe(`Caddy already runs ${NEW}`);
-		container(CADDY, "exited", "no");
-		expect(run(updateCaddyScript).stderr).toContain("nothing to update");
-		expect(containers()[CADDY]).toBe("exited no");
+		put(`${CADDY}.image`, "caddy:2.10.2");
+		put("autosaves");
+		put("crashes-new");
+		expect(run(updateCaddyScript).status).toBe(1);
+		expect(serving()).toBe("caddy:2.10.2 running always");
+		expect(existsSync(join(caddyPath, "config/caddy/autosave.json"))).toBe(
+			false,
+		);
+		expect(
+			existsSync(join(caddyPath, "config/caddy/autosave.json.absent")),
+		).toBe(false);
 	});
 
-	it("update: finds the previous container after a run that was killed mid-swap", () => {
-		oldCaddy();
+	it("update: does nothing to a Caddy that is current, and starts one that was stopped", () => {
+		container(CADDY, "exited", "always");
+		put(`${CADDY}.image`, NEW);
+		expect(run(updateCaddyScript).stdout).toBe(`Caddy already runs ${NEW}`);
+		expect(serving()).toBe(`${NEW} running always`);
+	});
+
+	const move = (from: string, to: string) => {
 		for (const file of ["status", "restart", "count", "networks", "image"]) {
-			writeFileSync(
-				join(state, `${CADDY}-previous.${file}`),
-				read(`${CADDY}.${file}`),
-			);
-			rmSync(join(state, `${CADDY}.${file}`));
+			writeFileSync(join(state, `${to}.${file}`), read(`${from}.${file}`));
+			rmSync(join(state, `${from}.${file}`));
 		}
-		expect(run(updateCaddyScript).stdout).toBe(`Caddy runs ${NEW}`);
+	};
+	const staged = () => {
+		oldCaddy();
+		put(`${CADDY}.status`, "exited");
+		container(`${CADDY}-next`, "running", "no");
+		put(`${CADDY}-next.image`, "new");
+	};
+
+	it.each([
+		["before the renames", () => {}],
+		["between the renames", () => move(CADDY, `${CADDY}-previous`)],
+		[
+			"after the renames, before the restart policy",
+			() => {
+				move(CADDY, `${CADDY}-previous`);
+				move(`${CADDY}-next`, CADDY);
+			},
+		],
+	])(
+		"update: starts over from the old Caddy after a run killed %s",
+		(_, kill) => {
+			staged();
+			kill();
+			expect(run(updateCaddyScript).stdout).toBe(`Caddy runs ${NEW}`);
+			expect(serving()).toBe("new running always");
+			expect(leftovers()).toEqual([]);
+		},
+	);
+
+	it("update: keeps a new Caddy that was killed after it took over", () => {
+		staged();
+		move(CADDY, `${CADDY}-previous`);
+		move(`${CADDY}-next`, CADDY);
+		put(`${CADDY}.restart`, "always");
+		put(`${CADDY}.image`, NEW);
+		expect(run(updateCaddyScript).stdout).toBe(`Caddy already runs ${NEW}`);
 		expect(leftovers()).toEqual([]);
 	});
 });

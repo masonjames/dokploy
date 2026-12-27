@@ -68,4 +68,7 @@ test("an admin deletes a Caddy file and sees the container", async () => {
 	});
 
 	expect(removeCaddyFile).toHaveBeenCalledWith(FILE, undefined);
+
+	expect(await as("admin").updateCaddy({})).toBe(true);
+	expect(updateCaddy).toHaveBeenCalledWith(undefined);
 });

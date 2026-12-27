@@ -227,7 +227,7 @@ containers=$(docker container ls --all --format '{{.ID}} {{.Names}} {{.State}}')
 while read -r id names state; do
     [ -n "$id" ] || continue
     case ",$names," in
-        *,dokploy-traefik,*|*,dokploy-traefik-previous,*|*,dokploy-traefik-next,*|*,dokploy-caddy,*|*,dokploy-caddy-previous,*)
+        *,dokploy-traefik,*|*,dokploy-traefik-previous,*|*,dokploy-traefik-next,*|*,dokploy-caddy,*|*,dokploy-caddy-previous,*|*,dokploy-caddy-next,*)
             [ "$state" = running ] || stopped_proxy=1
             continue ;;
     esac

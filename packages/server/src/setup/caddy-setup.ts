@@ -23,6 +23,7 @@ import {
 import {
 	applyCaddy,
 	CADDY_CONTAINER,
+	caddyContainer,
 	caddyError,
 	caddySwitch,
 	caddyUnsupported,
@@ -475,13 +476,34 @@ export const updateCaddy = async (serverId: ServerId) => {
 	}
 	const outcome = { target: "caddy", update: true } as const;
 	recordCaddySwitch(serverId, { ...outcome, status: "running", message: "" });
+	const marker = `${paths(!!serverId).MAIN_CADDY_PATH}/${SWITCH_MARKER}`;
 	void withCaddyQueue(serverId, async () => {
-		const { stdout } = await runOn(
-			serverId,
-			updateCaddyScript(cutoverOptions(serverId)),
+		let failure: unknown;
+		try {
+			await runOn(serverId, updateCaddyScript(cutoverOptions(serverId)));
+		} catch (error) {
+			failure = error;
+			// A dropped connection does not stop the script on the server. The
+			// queue is held until its marker is gone, as for a switch.
+			for (
+				let attempt = 0;
+				!(error instanceof ExecError) && attempt < 60;
+				attempt++
+			) {
+				if (await runOn(serverId, `[ ! -e ${quote([marker])} ]`).catch(() => 0))
+					break;
+				await sleep(5000);
+			}
+		}
+		// Whatever the script reported, the outcome follows what Docker says.
+		const container = await caddyContainer(serverId).catch(() => null);
+		if (container?.image === CADDY_IMAGE && container.status === "running") {
+			return `Caddy runs ${CADDY_IMAGE}`;
+		}
+		throw (
+			failure ??
+			new Error("Docker did not confirm the new Caddy. Check the server.")
 		);
-		await applyCaddy(serverId, true);
-		return stdout.trim();
 	}).then(
 		(message) =>
 			recordCaddySwitch(serverId, { ...outcome, status: "done", message }),

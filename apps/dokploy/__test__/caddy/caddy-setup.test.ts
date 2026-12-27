@@ -12,7 +12,10 @@ import {
 	getDefaultServerTraefikConfig,
 	initializeStandaloneTraefik,
 } from "@dokploy/server/setup/traefik-setup";
-import { caddySwitch } from "@dokploy/server/utils/caddy/sync";
+import {
+	caddySwitch,
+	recordCaddySwitch,
+} from "@dokploy/server/utils/caddy/sync";
 import { ExecError } from "@dokploy/server/utils/process/ExecError";
 import {
 	execAsyncRemote,
@@ -100,6 +103,7 @@ let caddyAccepts: boolean;
 let traefikContainer: string;
 let written: Record<string, string>;
 let providerWhenScriptRan: string;
+let caddyRuns: string;
 
 beforeEach(() => {
 	vi.clearAllMocks();
@@ -119,6 +123,7 @@ beforeEach(() => {
 	script = () => "Caddy is serving";
 	docker = "/dokploy-caddy running always\n/dokploy-traefik exited no";
 	caddyAccepts = true;
+	caddyRuns = "caddy:2.11.9 running";
 	traefikContainer = "standalone";
 	written = {};
 	vi.mocked(db.query.domains.findMany).mockImplementation(((config: {
@@ -170,6 +175,7 @@ beforeEach(() => {
 			providerWhenScriptRan = provider;
 			return reply(script());
 		}
+		if (command.includes("docker ps -a --filter")) return reply(caddyRuns);
 		if (command.includes(".HostConfig.RestartPolicy.Name"))
 			return reply(docker);
 		if (command.startsWith("cat ")) {
@@ -432,16 +438,22 @@ describe("the update", () => {
 		provider = "caddy";
 	});
 
-	it("is refused on Traefik and while a switch runs", async () => {
+	it("is refused on Traefik and while a switch runs, and records what Docker confirms", async () => {
 		provider = "traefik";
 		await expect(updateCaddy(SERVER)).rejects.toThrow("runs Traefik");
 		provider = "caddy";
-		script = () => "Caddy runs caddy:2.11.9";
-		await updateCaddy(SERVER);
+		recordCaddySwitch(SERVER, {
+			target: "traefik",
+			status: "running",
+			message: "",
+		});
 		await expect(updateCaddy(SERVER)).rejects.toThrow("already running");
-		await expect(switchWebServer("traefik", SERVER, false)).rejects.toThrow(
-			"already running",
-		);
+		recordCaddySwitch(SERVER, {
+			target: "traefik",
+			status: "failed",
+			message: "",
+		});
+		await updateCaddy(SERVER);
 		expect(await settled()).toEqual({
 			target: "caddy",
 			update: true,
@@ -451,6 +463,7 @@ describe("the update", () => {
 	});
 
 	it("reports the new image's verdict when it rejects the configuration", async () => {
+		caddyRuns = "caddy:2.10.2 running";
 		script = () => {
 			throw new ExecError("failed", {
 				command: "script",
@@ -463,6 +476,23 @@ describe("the update", () => {
 			status: "failed",
 			message:
 				"adapting config using caddyfile: unrecognized directive: x\ncaddy:2.11.9 does not accept this server's configuration, so Caddy was left as it is",
+		});
+	});
+
+	it("follows Docker when the connection drops while the script runs", async () => {
+		script = () => {
+			throw new Error("SSH connection error");
+		};
+		await updateCaddy(SERVER);
+		expect(await settled()).toMatchObject({
+			status: "done",
+			message: "Caddy runs caddy:2.11.9",
+		});
+		caddyRuns = "caddy:2.10.2 running";
+		await updateCaddy(SERVER);
+		expect(await settled()).toMatchObject({
+			status: "failed",
+			message: "SSH connection error",
 		});
 	});
 });

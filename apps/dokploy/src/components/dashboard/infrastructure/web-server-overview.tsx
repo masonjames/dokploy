@@ -62,9 +62,23 @@ export const WebServerOverview = ({ serverId }: Props) => {
 	const utils = api.useUtils();
 	const wasUpdating = useRef(false);
 	const update = api.settings.updateCaddy.useMutation({
+		// Shown as running at once, so that the outcome is polled for even while
+		// the proxy this page is served through is being replaced.
 		onSuccess: () => {
 			wasUpdating.current = true;
-			return utils.settings.getWebServerProvider.invalidate();
+			utils.settings.getWebServerProvider.setData(
+				{ serverId },
+				(current) =>
+					current && {
+						...current,
+						lastSwitch: {
+							target: "caddy",
+							update: true,
+							status: "running",
+							message: "",
+						},
+					},
+			);
 		},
 		onError: (error) => toast.error(error.message),
 	});
@@ -145,22 +159,17 @@ export const WebServerOverview = ({ serverId }: Props) => {
 									>
 										{container.status}
 									</StatusPill>
-									{container.image !== container.expected &&
-										container.status === "running" && (
-											<DialogAction
-												title={`Update Caddy to ${container.expected}?`}
-												description={`${container.expected} checks this server's configuration first. Then it replaces ${container.image}, and sites on this server are unreachable for a few seconds. If the new Caddy does not start, the current one comes back.`}
-												onClick={() => update.mutate({ serverId })}
-											>
-												<Button
-													variant="outline"
-													size="xs"
-													isLoading={updating}
-												>
-													Update to {container.expected}
-												</Button>
-											</DialogAction>
-										)}
+									{container.image !== container.expected && (
+										<DialogAction
+											title={`Update Caddy to ${container.expected}?`}
+											description={`${container.expected} checks this server's configuration first. Then it replaces ${container.image}, and sites on this server are unreachable for a few seconds. If the new Caddy does not start, the current one comes back.`}
+											onClick={() => update.mutate({ serverId })}
+										>
+											<Button variant="outline" size="xs" isLoading={updating}>
+												Update to {container.expected}
+											</Button>
+										</DialogAction>
+									)}
 								</span>
 							) : (
 								<span className="text-sm text-muted-foreground">
