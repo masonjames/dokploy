@@ -419,6 +419,9 @@ const tools = [
 const toolsByName = new Map(tools.map((tool) => [tool.definition.name, tool]));
 
 export const toolDefinitions = tools.map((tool) => tool.definition);
+export const readToolDefinitions = toolDefinitions.filter(
+	({ annotations }) => annotations?.readOnlyHint,
+);
 
 const failure = (text: string) => ({
 	isError: true,

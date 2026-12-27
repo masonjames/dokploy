@@ -16,6 +16,7 @@
 		"reset-password": "node -r dotenv/config dist-server/reset-password.mjs",
 		"reset-2fa": "node -r dotenv/config dist-server/reset-2fa.mjs",
 		"transfer-ownership": "node -r dotenv/config dist-server/transfer-ownership.mjs",
+		"create-read-only-key": "node -r dotenv/config dist-server/create-read-only-key.mjs",
 		"migrate-auth-secret": "node -r dotenv/config dist-server/migrate-auth-secret.mjs",
 		"studio": "drizzle-kit studio --config ./server/db/drizzle.config.ts",
 		"migration:generate": "drizzle-kit generate --config ./server/db/drizzle.config.ts",
