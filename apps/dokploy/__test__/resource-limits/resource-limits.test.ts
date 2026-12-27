@@ -17,7 +17,7 @@ vi.mock("@dokploy/server/db", () => ({
 		},
 	},
 }));
-vi.mock("@dokploy/server/services/proprietary/license-key", () => ({
+vi.mock("@dokploy/server/services/replacements/license-key", () => ({
 	hasValidLicense: async () => mocks.licensed,
 }));
 vi.mock("@dokploy/server/services/permission", () => ({

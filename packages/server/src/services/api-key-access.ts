@@ -15,7 +15,7 @@ import {
 	type ApiKeyResources,
 	apiKeyCapabilitiesSchema,
 } from "@dokploy/server/lib/api-key-access";
-import { hasValidLicense } from "@dokploy/server/services/proprietary/license-key";
+import { hasValidLicense } from "@dokploy/server/services/replacements/license-key";
 import { TRPCError } from "@trpc/server";
 import { and, eq, sql } from "drizzle-orm";
 

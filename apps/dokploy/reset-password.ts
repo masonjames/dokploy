@@ -1,7 +1,7 @@
 import { findOwner, generateRandomPassword } from "@dokploy/server";
 import { db } from "@dokploy/server/db";
 import { account, user } from "@dokploy/server/db/schema";
-import { auditAccountEvent } from "@dokploy/server/services/proprietary/audit-log";
+import { auditAccountEvent } from "@dokploy/server/services/replacements/audit-log";
 import { and, eq } from "drizzle-orm";
 
 (async () => {

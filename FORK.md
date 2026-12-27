@@ -47,14 +47,19 @@ commit it was last merged from.
 
 ## License
 
-This fork keeps upstream's licensing unchanged. See [LICENSE.MD](LICENSE.MD).
+See [LICENSE.MD](LICENSE.MD).
 
-- Everything outside a `/proprietary` directory is under the **Apache License
-  2.0**. The fork's own changes are offered under the same license.
-- Code inside a `/proprietary` directory belongs to Dokploy Technology, Inc.
-  and is under the Dokploy Source Available License
-  ([LICENSE_PROPRIETARY.md](LICENSE_PROPRIETARY.md)). **This fork does not
-  modify those files.** Using those features in production requires a
-  commercial agreement with Dokploy, exactly as it does upstream.
+- Everything in this repository is under the **Apache License 2.0**, including
+  the fork's own changes.
+- Upstream also has `/proprietary` directories under the Dokploy Source
+  Available License ([LICENSE_PROPRIETARY.md](LICENSE_PROPRIETARY.md)), which
+  does not allow them to be redistributed. **This fork leaves them out.** It
+  has no license keys, single sign-on, SCIM, custom roles, stored audit logs,
+  resource limit profiles, whitelabeling or Dokploy Cloud servers. The
+  `/replacements` directories hold the fork's own code, which answers as
+  Dokploy does without a license.
+- Before you move a licensed Dokploy server to this fork, turn off enforced
+  single sign-on, or nobody can sign in. Also turn off SSO on domains, and give
+  members with a custom role a standard one.
 - Caddy is not part of this repository. It runs as its own container, under
   the Apache License 2.0.

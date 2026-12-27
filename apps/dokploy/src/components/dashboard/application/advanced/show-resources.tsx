@@ -7,11 +7,11 @@ import { z } from "zod";
 import {
 	ResourceProfileNotice,
 	useResourceProfile,
-} from "~/components/proprietary/resource-limits/resource-profile-notice";
+} from "~/components/replacements/resource-limits/resource-profile-notice";
 import {
 	formatCpu,
 	formatMemory,
-} from "~/components/proprietary/resource-limits/units";
+} from "~/components/replacements/resource-limits/units";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import {
