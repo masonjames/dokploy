@@ -265,9 +265,9 @@ fi
 /**
  * Replaces a serving Caddy with one from another image. The old container
  * keeps its name and its restart policy until the new one has loaded the
- * configuration, so that a reboot at any point before that brings the old one
- * back. From there on, `settle` finishes or undoes the swap, in this run or
- * the next.
+ * configuration, so that a reboot before that brings the old one back. From
+ * there on, `settle` finishes or undoes the swap, in this run or the next:
+ * the page offers that run for as long as a second container exists.
  */
 export const updateCaddyScript = (
 	options: Omit<CutoverOptions, "traefik">,
@@ -276,40 +276,46 @@ network=${quote([options.network])} dir=${quote([options.caddyPath])}
 certificates=${quote([options.certificatesPath])}
 next="$caddy-next" previous="$caddy-previous" autosave="$dir/config/caddy/autosave.json"
 ${HELPERS}
-has() { docker inspect "$1" >/dev/null 2>&1; }
+has() { printf '%s\\n' "$inventory" | grep -qxF -- "$1"; }
 networks() { docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' "$1"; }
 # The old Caddy is found under its other name between the two renames and
 # after them. The new one only counts once it runs under the name with the
 # restart policy: before that, the old one is put back.
 settle() {
+	# Asked once and checked, so that a Docker that cannot answer is not taken
+	# for a container that is gone.
+	inventory=$(docker ps -a --format '{{.Names}}') || return 1
 	if has "$previous"; then
 		if running "$caddy" && [ "$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$caddy")" = always ]; then
-			docker rm -f "$previous" >/dev/null || return 1
-			rm -f "$autosave.previous" "$autosave.absent"
-			return 0
+			# The copies go first: without the previous container, nothing would
+			# tell a later run that they are no longer wanted.
+			rm -f "$autosave.previous" "$autosave.absent" || return 1
+			docker rm -f "$previous" >/dev/null
+			return
 		fi
 		! has "$caddy" || docker rm -f "$caddy" >/dev/null || return 1
 		docker rename "$previous" "$caddy" >/dev/null || return 1
 	fi
 	! has "$next" || docker rm -f "$next" >/dev/null || return 1
-	# Caddy resumes the config it saved. What the new one saved is not for the
-	# old one to load.
+	# Caddy resumes the config it saved, and both containers save to the same
+	# file. What the new one saved is not for the old one to load.
 	if [ -e "$autosave.previous" ]; then
 		mv -f "$autosave.previous" "$autosave" || return 1
 	elif [ -e "$autosave.absent" ]; then
-		rm -f "$autosave" "$autosave.absent"
+		rm -f "$autosave" && rm -f "$autosave.absent" || return 1
 	fi
-	running "$caddy" ||
-		{ docker update --restart always "$caddy" >/dev/null && docker start "$caddy" >/dev/null && running "$caddy"; }
+	docker update --restart always "$caddy" >/dev/null || return 1
+	running "$caddy" || docker start "$caddy" >/dev/null || return 1
+	running "$caddy"
 }
 # A deployment can attach the old Caddy to a new isolated network while the
-# update runs, so the networks are compared again before the swap.
+# update runs, so the networks are compared again around the swap.
 join_networks() {
-	wanted=$(networks "$caddy") && joined=$(networks "$next") || return 1
+	wanted=$(networks "$1") && joined=$(networks "$2") || return 1
 	for name in $wanted; do
 		case " $joined " in
 		*" $name "*) ;;
-		*) docker network connect "$name" "$next" >/dev/null || return 1 ;;
+		*) docker network connect "$name" "$2" >/dev/null || return 1 ;;
 		esac
 	done
 }
@@ -339,24 +345,28 @@ if ! verdict=$(docker run --rm --network none -v "$dir:/etc/caddy" -v "$certific
 	fail "$image does not accept this server's configuration, so Caddy was left as it is"
 fi
 ${createCaddy("$next", options)}
-join_networks || { docker rm -f "$next" >/dev/null 2>&1; fail "could not connect the new Caddy to the networks of the current one"; }
+join_networks "$caddy" "$next" ||
+	{ docker rm -f "$next" >/dev/null 2>&1; fail "could not connect the new Caddy to the networks of the current one"; }
+# Copied while the old Caddy still serves. It stays in place for a reboot to
+# find, and the copy is what a rollback restores.
+mkdir -p "$dir/config/caddy" &&
+	if [ -e "$autosave" ]; then cp -p "$autosave" "$autosave.previous"; else touch "$autosave.absent"; fi ||
+	{ docker rm -f "$next" >/dev/null 2>&1; fail "could not keep a copy of the config Caddy saved"; }
 
 undo() {
-	! has "$next" || docker logs --tail 20 "$next" >&2
+	{ docker logs --tail 20 "$next" 2>&1 || docker logs --tail 20 "$caddy" 2>&1; } | grep -v "No such container" >&2
 	if settle; then
 		echo "The update did not finish, so the previous Caddy is serving again" >&2
 	else
 		echo "The update did not finish and the previous Caddy could not be restarted: run docker start $caddy" >&2
 	fi
 }
-set_aside() {
-	mkdir -p "$dir/config/caddy" || return 1
-	if [ -e "$autosave" ]; then mv -f "$autosave" "$autosave.previous"; else : > "$autosave.absent"; fi
-}
 trap 'undo; exit 1' HUP INT TERM
-if docker stop "$caddy" >/dev/null && set_aside && docker start "$next" >/dev/null && ready &&
-	join_networks && docker rename "$caddy" "$previous" >/dev/null &&
-	docker rename "$next" "$caddy" >/dev/null &&
+# Both containers hold the restart policy for a moment at the end. A reboot
+# then starts whichever takes the ports, and the next run settles it.
+if docker stop "$caddy" >/dev/null && docker start "$next" >/dev/null && ready &&
+	join_networks "$caddy" "$next" && docker rename "$caddy" "$previous" >/dev/null &&
+	docker rename "$next" "$caddy" >/dev/null && join_networks "$previous" "$caddy" &&
 	docker update --restart always "$caddy" >/dev/null && settle; then
 	echo "Caddy runs $image"
 else

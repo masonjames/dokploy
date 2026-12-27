@@ -471,12 +471,23 @@ it("reports the verdict Caddy logs as JSON when it prints no Error line", () => 
 
 it("reads the Caddy container's image and state, or none", async () => {
 	vi.mocked(execAsync).mockResolvedValueOnce({
-		stdout: "caddy:2.11.9 running\n",
+		stdout: "dokploy-caddy caddy:2.11.9 running\n",
 		stderr: "",
 	});
 	expect(await caddyContainer()).toEqual({
 		image: "caddy:2.11.9",
 		status: "running",
+		unfinished: false,
+	});
+	vi.mocked(execAsync).mockResolvedValueOnce({
+		stdout:
+			"dokploy-caddy-next caddy:2.11.9 created\ndokploy-caddy-previous caddy:2.10.2 exited\n",
+		stderr: "",
+	});
+	expect(await caddyContainer()).toEqual({
+		image: "caddy:2.10.2",
+		status: "exited",
+		unfinished: true,
 	});
 	vi.mocked(execAsync).mockResolvedValueOnce({ stdout: "", stderr: "" });
 	expect(await caddyContainer()).toBeNull();

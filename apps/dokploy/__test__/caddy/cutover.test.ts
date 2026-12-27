@@ -3,6 +3,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
@@ -69,6 +70,9 @@ get() { cat "$STATE/$1.$2" 2>/dev/null; }
 put() { printf %s "$3" > "$STATE/$1.$2"; }
 exists() { [ -e "$STATE/$1.status" ]; }
 case "$1" in
+ps)
+	[ ! -e "$STATE/unreachable" ] || exit 1
+	for file in "$STATE"/*.status; do [ ! -e "$file" ] || basename "$file" .status; done ;;
 inspect)
 	if [ "$2" != -f ]; then exists "$2"; exit; fi
 	exists "$4" || exit 1
@@ -280,7 +284,7 @@ describe("the switch scripts", () => {
 		writeFileSync(join(caddyPath, "config/caddy/autosave.json"), "old");
 	};
 
-	it("update: replaces the container, keeps its networks, drops the saved config", () => {
+	it("update: replaces the container, keeps its networks, removes its copies", () => {
 		oldCaddy();
 		expect(run(updateCaddyScript)).toEqual({
 			status: 0,
@@ -290,10 +294,17 @@ describe("the switch scripts", () => {
 		expect(serving()).toBe("new running always");
 		expect(read(`${CADDY}.networks`)).toBe("dokploy-network isolated ");
 		expect(leftovers()).toEqual([]);
-		expect(existsSync(join(caddyPath, "config/caddy/autosave.json"))).toBe(
-			false,
-		);
+		expect(readdirSync(join(caddyPath, "config/caddy"))).toEqual([
+			"autosave.json",
+		]);
 		expect(existsSync(join(caddyPath, "switching"))).toBe(false);
+	});
+
+	it("update: leaves everything as it is when Docker cannot list containers", () => {
+		oldCaddy();
+		put("unreachable", "");
+		expect(run(updateCaddyScript)).toMatchObject({ status: 1, stdout: "" });
+		expect(serving()).toBe("caddy:2.10.2 running always");
 	});
 
 	it("update: leaves Caddy alone when the new image rejects the configuration", () => {

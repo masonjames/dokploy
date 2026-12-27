@@ -483,13 +483,10 @@ export const updateCaddy = async (serverId: ServerId) => {
 			await runOn(serverId, updateCaddyScript(cutoverOptions(serverId)));
 		} catch (error) {
 			failure = error;
-			// A dropped connection does not stop the script on the server. The
-			// queue is held until its marker is gone, as for a switch.
-			for (
-				let attempt = 0;
-				!(error instanceof ExecError) && attempt < 60;
-				attempt++
-			) {
+			// A dropped connection fails like a script that exited, and does not
+			// stop the script on the server. The queue is held until its marker
+			// is gone, as for a switch.
+			for (let attempt = 0; attempt < 60; attempt++) {
 				if (await runOn(serverId, `[ ! -e ${quote([marker])} ]`).catch(() => 0))
 					break;
 				await sleep(5000);
@@ -497,7 +494,11 @@ export const updateCaddy = async (serverId: ServerId) => {
 		}
 		// Whatever the script reported, the outcome follows what Docker says.
 		const container = await caddyContainer(serverId).catch(() => null);
-		if (container?.image === CADDY_IMAGE && container.status === "running") {
+		if (
+			container?.image === CADDY_IMAGE &&
+			container.status === "running" &&
+			!container.unfinished
+		) {
 			return `Caddy runs ${CADDY_IMAGE}`;
 		}
 		throw (

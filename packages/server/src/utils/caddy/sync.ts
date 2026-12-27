@@ -121,8 +121,34 @@ export const webServerContainer = async (
 	return image && status ? { image, status } : null;
 };
 
-export const caddyContainer = (serverId?: string | null) =>
-	webServerContainer("caddy", serverId);
+/**
+ * A server's Caddy container. `unfinished` says that an update left a second
+ * container behind, which the next update run settles.
+ */
+export const caddyContainer = async (serverId?: string | null) => {
+	const { stdout } = await runOn(
+		serverId,
+		`docker ps -a --filter 'name=^${CADDY_CONTAINER}(-next|-previous)?$' --format '{{.Names}} {{.Image}} {{.State}}'`,
+	);
+	const found = new Map(
+		stdout
+			.trim()
+			.split("\n")
+			.map((line) => line.split(" "))
+			.map(([name, image, status]) => [name, { image, status }]),
+	);
+	const { image, status } =
+		found.get(CADDY_CONTAINER) ??
+		found.get(`${CADDY_CONTAINER}-previous`) ??
+		{};
+	return image && status
+		? {
+				image,
+				status,
+				unfinished: found.size > 1 || !found.has(CADDY_CONTAINER),
+			}
+		: null;
+};
 
 /**
  * Runs tasks for one server one at a time. The provider switch goes through

@@ -64,7 +64,8 @@ export const WebServerOverview = ({ serverId }: Props) => {
 	const update = api.settings.updateCaddy.useMutation({
 		// Shown as running at once, so that the outcome is polled for even while
 		// the proxy this page is served through is being replaced.
-		onSuccess: () => {
+		onMutate: async () => {
+			await utils.settings.getWebServerProvider.cancel({ serverId });
 			wasUpdating.current = true;
 			utils.settings.getWebServerProvider.setData(
 				{ serverId },
@@ -80,7 +81,14 @@ export const WebServerOverview = ({ serverId }: Props) => {
 					},
 			);
 		},
-		onError: (error) => toast.error(error.message),
+		// An answer lost while the proxy is replaced is not a refusal, and the
+		// poll finds the outcome.
+		onError: (error) => {
+			if (!error.data) return;
+			wasUpdating.current = false;
+			toast.error(error.message);
+			utils.settings.getWebServerProvider.invalidate({ serverId });
+		},
 	});
 	const lastUpdate = webServer?.lastSwitch?.update
 		? webServer.lastSwitch
@@ -159,14 +167,25 @@ export const WebServerOverview = ({ serverId }: Props) => {
 									>
 										{container.status}
 									</StatusPill>
-									{container.image !== container.expected && (
+									{(container.unfinished ||
+										container.image !== container.expected) && (
 										<DialogAction
-											title={`Update Caddy to ${container.expected}?`}
-											description={`${container.expected} checks this server's configuration first. Then it replaces ${container.image}, and sites on this server are unreachable for a few seconds. If the new Caddy does not start, the current one comes back.`}
+											title={
+												container.image === container.expected
+													? "Finish the Caddy update?"
+													: `Update Caddy to ${container.expected}?`
+											}
+											description={
+												container.image === container.expected
+													? "An earlier update stopped before it was done and left a second container. This removes it and makes sure Caddy is serving."
+													: `${container.expected} checks this server's configuration first. Then it replaces ${container.image}, and sites on this server are unreachable for a few seconds. If the new Caddy does not start, the current one comes back.`
+											}
 											onClick={() => update.mutate({ serverId })}
 										>
 											<Button variant="outline" size="xs" isLoading={updating}>
-												Update to {container.expected}
+												{container.image === container.expected
+													? "Finish the update"
+													: `Update to ${container.expected}`}
 											</Button>
 										</DialogAction>
 									)}

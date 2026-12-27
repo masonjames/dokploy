@@ -123,7 +123,7 @@ beforeEach(() => {
 	script = () => "Caddy is serving";
 	docker = "/dokploy-caddy running always\n/dokploy-traefik exited no";
 	caddyAccepts = true;
-	caddyRuns = "caddy:2.11.9 running";
+	caddyRuns = "dokploy-caddy caddy:2.11.9 running";
 	traefikContainer = "standalone";
 	written = {};
 	vi.mocked(db.query.domains.findMany).mockImplementation(((config: {
@@ -463,7 +463,7 @@ describe("the update", () => {
 	});
 
 	it("reports the new image's verdict when it rejects the configuration", async () => {
-		caddyRuns = "caddy:2.10.2 running";
+		caddyRuns = "dokploy-caddy caddy:2.10.2 running";
 		script = () => {
 			throw new ExecError("failed", {
 				command: "script",
@@ -488,11 +488,21 @@ describe("the update", () => {
 			status: "done",
 			message: "Caddy runs caddy:2.11.9",
 		});
-		caddyRuns = "caddy:2.10.2 running";
+		caddyRuns = "dokploy-caddy caddy:2.10.2 running";
+		script = () => {
+			throw new ExecError("SSH connection error", { command: "script" });
+		};
 		await updateCaddy(SERVER);
 		expect(await settled()).toMatchObject({
 			status: "failed",
 			message: "SSH connection error",
 		});
+	});
+
+	it("does not call an update done while its previous container is left", async () => {
+		caddyRuns =
+			"dokploy-caddy caddy:2.11.9 running\ndokploy-caddy-previous caddy:2.10.2 exited";
+		await updateCaddy(SERVER);
+		expect(await settled()).toMatchObject({ status: "failed" });
 	});
 });
