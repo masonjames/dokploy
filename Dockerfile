@@ -151,7 +151,7 @@ COPY --from=patched-tools /out/pack /usr/local/bin/pack
 RUN /usr/local/libexec/dokploy-build-admission/verify-builder-env-transport
 
 ARG SOURCE_REVISION=unknown
-ARG SOURCE_URL=https://github.com/masonjames/dokploy
+ARG SOURCE_URL=https://github.com/masonjames/dokploy-caddy
 LABEL org.opencontainers.image.source="$SOURCE_URL" \
   org.opencontainers.image.revision="$SOURCE_REVISION"
 

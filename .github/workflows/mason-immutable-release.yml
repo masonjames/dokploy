@@ -125,7 +125,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             SOURCE_REVISION=${{ github.sha }}
-            SOURCE_URL=https://github.com/masonjames/dokploy
+            SOURCE_URL=https://github.com/masonjames/dokploy-caddy
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -175,7 +175,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             SOURCE_REVISION=${{ github.sha }}
-            SOURCE_URL=https://github.com/masonjames/dokploy
+            SOURCE_URL=https://github.com/masonjames/dokploy-caddy
           cache-from: type=gha
           cache-to: type=gha,mode=max
           provenance: mode=max
