@@ -1,4 +1,4 @@
-import { basename, resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import { paths } from "@dokploy/server/constants";
 import { getWebServerProvider } from "@dokploy/server/services/web-server-settings";
 import { TRPCError } from "@trpc/server";
@@ -13,7 +13,7 @@ import {
 
 // The admin's side of Caddy's folder. data/ and config/ next to it hold
 // private keys and must never be listed, read or written through the browser.
-const EDITABLE = /^(Caddyfile|(global|sites)\/[\w.-]+\.caddy)$/;
+const EDITABLE = /^(Caddyfile|(global|sites)\/\w[\w.-]*\.caddy)$/;
 
 const refuse = (message: string) =>
 	new TRPCError({ code: "BAD_REQUEST", message });
@@ -67,15 +67,33 @@ export const listCaddyFiles = async (serverId?: string | null) => {
 	];
 };
 
-// What the file holds now, or null when there is none. Read in one command,
-// because a remote `cat` cannot tell an empty file from a missing one. The
-// marker is matched without its newline, in case the output arrives trimmed.
-const readOwnFile = async (target: string, serverId?: string | null) => {
+// Kept beside the file while Caddy decides. The name ends in something other
+// than .caddy, so Caddy does not import it.
+const KEPT = ".previous";
+
+// Sets the file as it is aside and says what was there. A copy made on the
+// host keeps the owner and mode, which content sent back from here would not.
+// Links are refused, because a change through one lands outside Caddy's
+// folder.
+const keepOwnFile = async (target: string, serverId?: string | null) => {
+	const [file, folder, kept] = [target, dirname(target), target + KEPT].map(
+		(path) => quote([path]),
+	);
 	const { stdout } = await runOn(
 		serverId,
-		`if [ -e ${quote([target])} ]; then echo 1; cat ${quote([target])}; else echo 0; fi`,
+		`if [ -L ${folder} ] || [ -L ${file} ]; then echo other; elif [ -f ${file} ]; then cp -p ${file} ${kept} && echo file; elif [ -e ${file} ]; then echo other; else echo none; fi`,
 	);
-	return stdout.startsWith("1") ? stdout.slice(2) : null;
+	const found = stdout.trim();
+	if (found === "other") {
+		throw refuse("Only regular files can be changed here, not links");
+	}
+	// Anything else means the answer cannot be trusted, and a wrong one would
+	// delete the file on a rejected change.
+	if (found !== "file" && found !== "none") {
+		await runOn(serverId, `rm -f ${kept}`);
+		throw refuse("The server did not say whether this file exists");
+	}
+	return found;
 };
 
 /**
@@ -103,23 +121,26 @@ const changeCaddyFile = async (
 			"A switch is running on this server. Try again when it is done",
 		);
 	}
-	const put = (value: string | null) =>
-		value === null
-			? runOn(serverId, `rm -f ${quote([target])}`)
-			: writeOn(serverId, target, value);
+	const own = quote([target]);
+	const kept = quote([target + KEPT]);
 	// In the queue, so that no sync and no other change runs between the write
 	// and Caddy's answer.
 	await withCaddyQueue(serverId, async () => {
-		const previous = await readOwnFile(target, serverId);
-		await put(content);
+		const previous = await keepOwnFile(target, serverId);
+		if (content === null) await runOn(serverId, `rm -f ${own}`);
+		else await writeOn(serverId, target, content);
 		try {
 			await applyCaddy(serverId, true);
 		} catch (error) {
-			await put(previous);
+			await runOn(
+				serverId,
+				previous === "file" ? `mv -f ${kept} ${own}` : `rm -f ${own}`,
+			);
 			throw refuse(
 				`Caddy did not accept this, so the file was left as it was. ${error instanceof Error ? error.message : String(error)}`,
 			);
 		}
+		await runOn(serverId, `rm -f ${kept}`);
 	});
 };
 

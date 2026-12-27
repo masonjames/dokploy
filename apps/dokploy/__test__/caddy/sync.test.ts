@@ -480,4 +480,6 @@ it("reads the Caddy container's image and state, or none", async () => {
 	});
 	vi.mocked(execAsync).mockResolvedValueOnce({ stdout: "", stderr: "" });
 	expect(await caddyContainer()).toBeNull();
+	vi.mocked(execAsync).mockRejectedValueOnce(new Error("Cannot connect"));
+	await expect(caddyContainer()).rejects.toThrow("Cannot connect");
 });

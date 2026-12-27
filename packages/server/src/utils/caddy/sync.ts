@@ -75,7 +75,7 @@ globalForCaddy.__dokployCaddySync ??= {
 
 const state = globalForCaddy.__dokployCaddySync;
 
-const queueKey = (serverId?: string | null) => serverId ?? "dokploy";
+const queueKey = (serverId?: string | null) => serverId || "dokploy";
 
 /**
  * How the last provider switch on a server went, for as long as this process
@@ -100,12 +100,13 @@ export const caddySyncError = (serverId?: string | null) =>
 
 /**
  * The image and state of a server's Caddy container as Docker reports them,
- * or null when there is no such container.
+ * or null when there is no such container. Listed, not inspected, so that a
+ * Docker that cannot be asked fails instead of looking like no container.
  */
 export const caddyContainer = async (serverId?: string | null) => {
 	const { stdout } = await runOn(
 		serverId,
-		`docker inspect -f '{{.Config.Image}} {{.State.Status}}' ${CADDY_CONTAINER} 2>/dev/null; true`,
+		`docker ps -a --filter 'name=^${CADDY_CONTAINER}$' --format '{{.Image}} {{.State}}'`,
 	);
 	const [image, status] = stdout.trim().split(" ");
 	return image && status ? { image, status } : null;

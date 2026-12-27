@@ -21,6 +21,11 @@ export const ShowTraefikSystem = ({ serverId }: Props) => {
 		setFile(path);
 		setTreeKey((key) => key + 1);
 	};
+	// A save or delete can finish after another file was opened, and must not
+	// take that one away.
+	const replaceFile = (from: string, to: string | null) => {
+		if (file === from) openFile(to);
+	};
 
 	const {
 		data: directories,
@@ -41,6 +46,19 @@ export const ShowTraefikSystem = ({ serverId }: Props) => {
 	// A Caddy server lists Caddy's own folder, which starts with the Caddyfile.
 	const caddyfile = directories?.[0];
 	const isCaddy = caddyfile?.name === "Caddyfile";
+	const files =
+		directories?.flatMap((entry) =>
+			"children" in entry
+				? (entry.children?.map((child) => child.id) ?? [])
+				: [entry.id],
+		) ?? [];
+
+	// After a switch the other proxy's files are listed, and the open one is
+	// not among them.
+	React.useEffect(() => {
+		setFile(null);
+		setTreeKey((key) => key + 1);
+	}, [isCaddy]);
 
 	return (
 		<div className="flex w-full flex-col gap-3">
@@ -54,13 +72,7 @@ export const ShowTraefikSystem = ({ serverId }: Props) => {
 					{permissions?.traefikFiles.write && (
 						<NewCaddyFile
 							root={caddyfile.id.slice(0, -"/Caddyfile".length)}
-							taken={
-								directories?.flatMap((entry) =>
-									"children" in entry
-										? (entry.children?.map((child) => child.id) ?? [])
-										: [],
-								) ?? []
-							}
+							taken={files}
 							onCreate={openFile}
 						/>
 					)}
@@ -107,9 +119,11 @@ export const ShowTraefikSystem = ({ serverId }: Props) => {
 					<div className="min-w-0 flex-1">
 						{file && isCaddy ? (
 							<ShowCaddyFile
+								key={file}
 								path={file}
+								exists={files.includes(file)}
 								serverId={serverId}
-								onListChange={openFile}
+								onListChange={(next) => replaceFile(file, next)}
 							/>
 						) : file ? (
 							<ShowTraefikFile path={file} serverId={serverId} />
