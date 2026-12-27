@@ -7,7 +7,7 @@ is maintained by Mason James. The maintained branch is `mj/prod-caddy`.
 It is **not affiliated with, endorsed by or supported by Dokploy or Caddy**.
 Their names are used here only to say what this software is built from. Please
 don't take questions about this fork to Dokploy's Discord or issue tracker;
-[open an issue here](https://github.com/masonjames/dokploy/issues).
+[open an issue here](https://github.com/masonjames/dokploy-caddy/issues).
 
 ## Why it exists
 

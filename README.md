@@ -51,13 +51,13 @@ Everything upstream Dokploy does, with the web server of your choice.
 
 ## 🚀 Getting Started
 
-The fork does not publish an image or an installer yet; that is tracked in [#58](https://github.com/masonjames/dokploy/issues/58). Until then it is built from this repository's `Dockerfile`. Upstream's install script installs upstream Dokploy, not this fork.
+The fork does not publish an image or an installer yet; that is tracked in [#58](https://github.com/masonjames/dokploy-caddy/issues/58). Until then it is built from this repository's `Dockerfile`. Upstream's install script installs upstream Dokploy, not this fork.
 
 [docs.dokploy.com](https://docs.dokploy.com) describes everything the fork shares with upstream.
 
 ## 💬 Support
 
-Questions and bugs about this fork belong in [its issues](https://github.com/masonjames/dokploy/issues), not in Dokploy's Discord or issue tracker. To report a vulnerability, see [SECURITY.md](SECURITY.md).
+Questions and bugs about this fork belong in [its issues](https://github.com/masonjames/dokploy-caddy/issues), not in Dokploy's Discord or issue tracker. To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## 🤝 Contributing
 
