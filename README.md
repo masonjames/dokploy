@@ -51,7 +51,28 @@ Everything upstream Dokploy does, with the web server of your choice.
 
 ## 🚀 Getting Started
 
-The fork does not publish an image or an installer yet; that is tracked in [#58](https://github.com/masonjames/dokploy-caddy/issues/58). Until then it is built from this repository's `Dockerfile`. Upstream's install script installs upstream Dokploy, not this fork.
+**On a new server** (x86-64 Linux, with ports 80, 443 and 3000 free), as root:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/masonjames/dokploy-caddy/mj/prod-caddy/install.sh -o install.sh
+bash install.sh
+```
+
+[`install.sh`](install.sh) installs Docker if it is missing, PostgreSQL, Traefik, and the fork's image at the release it names by digest. Then open port 3000 and create the admin account straight away: whoever opens it first owns the server. To use Caddy instead of Traefik, switch on the server's page in the panel.
+
+**On a server that runs upstream Dokploy** v0.30.8 or later, up to the version below, back up the `dokploy` database first. Going back to upstream is not tested, so that backup is the way back. Then point the service at the image from `install.sh`:
+
+```bash
+docker service update --image ghcr.io/masonjames/dokploy-caddy@sha256:<digest> dokploy
+```
+
+Accounts, projects and Traefik stay as they are.
+
+| Fork image | Upstream version |
+| --- | --- |
+| `6744dfba` | v0.32.0 |
+
+Do not use upstream's install or update script on a server that runs the fork: it installs upstream Dokploy. The panel's own update button is turned off for the same reason.
 
 [docs.dokploy.com](https://docs.dokploy.com) describes everything the fork shares with upstream.
 
