@@ -5,24 +5,37 @@ import {
 	getMcpOAuthConfig,
 	getMcpResourceMetadataUrl,
 	OPENAPI_MAX_JSON_BODY_SIZE,
-	validateRequest,
+	validateApiRequest,
 } from "@dokploy/server";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { createTRPCContext } from "@/server/api/trpc";
 import packageInfo from "../../package.json";
 import { readBody, sendJson } from "../http";
-import { callTool, toolDefinitions } from "../mcp/tools";
+import { callTool, readToolDefinitions, toolDefinitions } from "../mcp/tools";
 
 export default async function handler(
 	req: IncomingMessage,
 	res: ServerResponse,
 ) {
-	const config = await getMcpOAuthConfig();
-	if (!config) return sendJson(res, 404, { error: "Not Found" });
+	const result = await validateApiRequest(req, { allowOAuth: true });
+	if ("rateLimited" in result && result.rateLimited) {
+		const { retryAfterSeconds } = result.rateLimited;
+		if (retryAfterSeconds) res.setHeader("Retry-After", retryAfterSeconds);
+		return sendJson(res, 429, { error: "Rate limit exceeded" });
+	}
 
-	// Cookies and API keys are ignored: only an app the user approved gets in.
-	const { session, user } = await validateRequest(req, { allowOAuth: true });
-	if (!user || !session || !("oauthClientId" in session)) {
+	// Cookies and other API keys are ignored. A read-only key needs neither the
+	// setting nor a domain: it can already read the same data through the API.
+	const { session } = result;
+	const isReadOnlyKey =
+		!!session &&
+		"restrictedApiKey" in session &&
+		session.restrictedApiKey?.access.type === "readOnly";
+	const isConnectedApp = !!session && "oauthClientId" in session;
+
+	if (!isReadOnlyKey && !isConnectedApp) {
+		const config = await getMcpOAuthConfig();
+		if (!config) return sendJson(res, 404, { error: "Not Found" });
 		const error = req.headers.authorization ? ', error="invalid_token"' : "";
 		res.setHeader(
 			"WWW-Authenticate",
@@ -46,7 +59,7 @@ export default async function handler(
 			const { server } = mcpServer;
 			server.registerCapabilities({ tools: {} });
 			server.setRequestHandler("tools/list", () => ({
-				tools: toolDefinitions,
+				tools: isReadOnlyKey ? readToolDefinitions : toolDefinitions,
 			}));
 			server.setRequestHandler("tools/call", ({ params }) =>
 				callTool(ctx, params.name, params.arguments),
@@ -64,7 +77,7 @@ export default async function handler(
 		}
 		const hasBody = req.method !== "GET" && req.method !== "HEAD";
 		const response = await mcp.fetch(
-			new Request(config.resourceUrl, {
+			new Request("http://localhost/api/mcp", {
 				method: req.method,
 				headers,
 				body: hasBody ? JSON.stringify(parsed.body ?? null) : undefined,

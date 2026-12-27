@@ -54,6 +54,7 @@ This fork keeps upstream's licensing unchanged. See [LICENSE.MD](LICENSE.MD).
 
 ## Staying current
 
-Upstream releases are merged into `mj/prod-caddy`. If the Caddy work is
-accepted upstream, this fork's reason to exist shrinks to whatever has not yet
-been offered or accepted.
+Upstream releases are merged into `mj/prod-caddy` with
+`scripts/sync-upstream.py`; see [Syncing with upstream](docs/operations/upstream-sync.md).
+If the Caddy work is accepted upstream, this fork's reason to exist shrinks to
+whatever has not yet been offered or accepted.
