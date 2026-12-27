@@ -1,5 +1,6 @@
 import path from "node:path";
 import {
+	assertDokployReloadSupported,
 	assertDokployUpdateSupported,
 	assertServerAccess,
 	assertTraefikProvider,
@@ -200,11 +201,11 @@ export const settingsRouter = createTRPCRouter({
 		return settings;
 	}),
 	reloadServer: adminProcedure.mutation(async ({ ctx }) => {
-		assertDokployUpdateSupported();
+		assertDokployReloadSupported();
 		if (IS_CLOUD) {
 			return true;
 		}
-		await reloadDockerResource("dokploy", undefined, packageInfo.version);
+		await reloadDockerResource("dokploy");
 		await audit(ctx, {
 			action: "reload",
 			resourceType: "settings",
@@ -859,6 +860,7 @@ export const settingsRouter = createTRPCRouter({
 				yield { type: "done" as const };
 				return;
 			}
+			assertDokployUpdateSupported();
 
 			const resourceType = await getDockerResourceType("dokploy");
 			if (resourceType !== "service") {
