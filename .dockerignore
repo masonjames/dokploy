@@ -2,4 +2,5 @@
 .git
 .gitignore
 *.md
-dist
+**/dist
+**/dist-server
