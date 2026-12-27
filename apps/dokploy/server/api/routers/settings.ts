@@ -74,6 +74,7 @@ import {
 	updateServerById,
 	updateServerTraefik,
 	updateWebServerSettings,
+	webServerContainer,
 	writeConfig,
 	writeMainConfig,
 	writeTraefikConfigInPath,
@@ -265,6 +266,27 @@ export const settingsRouter = createTRPCRouter({
 				lastSwitch: caddySwitch(input?.serverId),
 				syncError:
 					provider === "caddy" ? caddySyncError(input?.serverId) : undefined,
+			};
+		}),
+	getWebServerStatus: withPermission("service", "read")
+		.input(apiServerSchema)
+		.query(async ({ input, ctx }) => {
+			await assertServerAccess(ctx.session, input?.serverId);
+			await assertCanManageWebServer(
+				input?.serverId,
+				ctx.session.activeOrganizationId,
+			);
+			const provider = await getWebServerProvider(input?.serverId);
+			const error =
+				provider === "caddy" ? caddySyncError(input?.serverId) : undefined;
+			const isAdmin = ctx.user.role === "owner" || ctx.user.role === "admin";
+			return {
+				provider,
+				container: await webServerContainer(provider, input?.serverId),
+				// Traefik does not tell Dokploy whether it accepted a change.
+				configurationRejected: provider === "caddy" ? !!error : null,
+				// Caddy quotes the line it rejects, which may hold a secret.
+				...(isAdmin && error && { error }),
 			};
 		}),
 	getCaddyStatus: adminProcedure

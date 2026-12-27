@@ -3,11 +3,13 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { appRouter } from "@/server/api/root";
 import type { createTRPCContext } from "@/server/api/trpc";
+import { apiServerSchema } from "@/server/db/schema";
 import {
 	mergeEnv,
 	REDACTED,
 	redactSecrets,
 	redactUrlCredentials,
+	redactWebServerConfig,
 } from "./redact";
 
 type Context = Awaited<ReturnType<typeof createTRPCContext>>;
@@ -146,6 +148,26 @@ const databaseTool = (
 		},
 	);
 
+// Certificates and their private keys are in the same folder.
+const readableConfigSchema = z.object({
+	path: z
+		.string()
+		.regex(/(\.ya?ml|\.caddy|\/Caddyfile)$/, "Only configuration files")
+		.describe("A file path from webServer-files"),
+	serverId: z.string().optional(),
+});
+const writableConfigSchema = z.object({
+	path: z
+		.string()
+		.regex(
+			/(\.caddy|\/dynamic\/[^/]+\.ya?ml)$/,
+			"Only .caddy files, or Traefik files in dynamic/",
+		)
+		.describe("A file path from webServer-files"),
+	content: z.string().min(1).describe("The whole new content of the file"),
+	serverId: z.string().optional(),
+});
+
 const templateSearchSchema = z.object({
 	query: z.string().trim().min(1).describe("Name, tag or description"),
 });
@@ -182,6 +204,61 @@ const tools = [
 		"server.all",
 		"read",
 		"List remote servers. Services without a serverId run on the Dokploy server",
+	),
+
+	defineTool(
+		"webServer-status",
+		"read",
+		"Get which web server a server runs (Caddy or Traefik), its image and state, and whether it rejected the last configuration",
+		apiServerSchema.unwrap(),
+		(caller, args) =>
+			callProcedure(caller, "settings.getWebServerStatus", args),
+	),
+	defineTool(
+		"webServer-files",
+		"read",
+		"List the web server's configuration files",
+		apiServerSchema.unwrap(),
+		(caller, args) => callProcedure(caller, "settings.readDirectories", args),
+	),
+	defineTool(
+		"webServer-readFile",
+		"read",
+		"Read one of the web server's configuration files",
+		readableConfigSchema,
+		async (caller, args) => {
+			const config = await caller.settings.readTraefikFile(
+				readableConfigSchema.parse(args),
+			);
+			return config && redactWebServerConfig(config);
+		},
+	),
+	defineTool(
+		"webServer-saveFile",
+		"destructive",
+		"Replace one of your own web server configuration files. It affects every site on the server. Caddy loads it at once and keeps the old file if it is rejected; Traefik does not report errors",
+		writableConfigSchema,
+		(caller, args) => {
+			const { content, ...file } = writableConfigSchema.parse(args);
+			return caller.settings.updateTraefikFile({
+				...file,
+				traefikConfig: content,
+			});
+		},
+	),
+	defineTool(
+		"webServer-reload",
+		"destructive",
+		"Reload the web server. Caddy keeps its connections; Traefik restarts, which interrupts every site for a moment",
+		apiServerSchema.unwrap(),
+		(caller, args) => callProcedure(caller, "settings.reloadTraefik", args),
+	),
+	defineTool(
+		"webServer-requestLogs",
+		"write",
+		"Turn request logs on or off on the Dokploy server. Traefik applies it after webServer-reload",
+		z.object({ enable: z.boolean() }),
+		(caller, args) => callProcedure(caller, "settings.toggleRequests", args),
 	),
 
 	fromProcedure(

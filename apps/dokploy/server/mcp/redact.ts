@@ -29,6 +29,22 @@ const redactEnv = (env: string) =>
 export const redactUrlCredentials = (value: string) =>
 	value.replace(/(:\/\/)[^/\s@]+@/g, `$1${REDACTED}@`);
 
+const PASSWORD_HASH = /\$(?:2[abxy]|apr1|argon2\w*|1|5|6)\$[^\s"',]+/g;
+// A placeholder such as {env.TOKEN} names a secret without holding it.
+const SECRET_LINE =
+	/^([^\n]*?(?:password|passwd|secret|token|api[_-]?key|authorization)[\w-]*["']?(?:[ \t]*[:=][ \t]*|[ \t]+))(?!["']?\{)\S.*$/gim;
+const PRIVATE_KEY =
+	/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g;
+const DNS_CREDENTIALS = /^([ \t]*(?:acme_)?dns[ \t]+\S+[ \t]+)(?!\{)\S.*$/gim;
+
+/** Caddy and Traefik files are free text, so this goes by what a line names. */
+export const redactWebServerConfig = (config: string) =>
+	config
+		.replace(PRIVATE_KEY, REDACTED)
+		.replace(PASSWORD_HASH, REDACTED)
+		.replace(SECRET_LINE, `$1${REDACTED}`)
+		.replace(DNS_CREDENTIALS, `$1${REDACTED}`);
+
 /** Tool results end up in a third-party model, so secret values are left out. */
 export const redactSecrets = (value: unknown, key = ""): unknown => {
 	if (value === null || value === undefined || value === "") return value;
