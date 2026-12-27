@@ -3,6 +3,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
@@ -13,6 +14,7 @@ import {
 	certificateBundle,
 	switchToCaddyScript,
 	switchToTraefikScript,
+	updateCaddyScript,
 } from "@dokploy/server/utils/caddy/cutover";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { hasOpenSsl, issueCertificate } from "./certificate";
@@ -68,22 +70,30 @@ get() { cat "$STATE/$1.$2" 2>/dev/null; }
 put() { printf %s "$3" > "$STATE/$1.$2"; }
 exists() { [ -e "$STATE/$1.status" ]; }
 case "$1" in
+ps)
+	[ ! -e "$STATE/unreachable" ] || exit 1
+	for file in "$STATE"/*.status; do [ ! -e "$file" ] || basename "$file" .status; done ;;
 inspect)
 	if [ "$2" != -f ]; then exists "$2"; exit; fi
 	exists "$4" || exit 1
 	case "$3" in
 	*RestartCount*) echo "$(get "$4" status) $(get "$4" count)" ;;
 	*Networks*) get "$4" networks ;;
+	*Config.Image*) get "$4" image ;;
+	*RestartPolicy*) get "$4" restart ;;
 	*) get "$4" status ;;
 	esac ;;
 update) exists "$4" && [ ! -e "$STATE/locked-$4" ] && put "$4" restart "$3" ;;
 stop) exists "$2" && put "$2" status exited ;;
 start)
 	exists "$2" || exit 1
-	if [ -e "$STATE/crashes-$2" ]; then put "$2" status restarting; put "$2" count 1
+	[ ! -e "$STATE/autosaves" ] || [ "$(get "$2" image)" != new ] || echo new > "$AUTOSAVE"
+	if [ -e "$STATE/crashes-$2" ] || { [ -e "$STATE/crashes-new" ] && [ "$(get "$2" image)" = new ]; }; then put "$2" status restarting; put "$2" count 1
 	else put "$2" status running; put "$2" count 0; fi ;;
-rm) rm -f "$STATE/$3".* ;;
-create) put "$3" status created; put "$3" restart no; put "$3" networks "$5 " ;;
+rm) shift; for name; do [ "$name" = -f ] || rm -f "$STATE/$name".*; done ;;
+rename) for file in "$STATE/$2".*; do mv "$file" "$STATE/$3.\${file##*.}"; done ;;
+create) put "$3" status created; put "$3" restart no; put "$3" networks "$5 "; put "$3" image new ;;
+run) [ ! -e "$STATE/rejects" ] || { echo "Error: unrecognized directive"; exit 1; } ;;
 exec) [ "$(get "$2" status)" = running ] ;;
 network) put "$4" networks "$(get "$4" networks)$3 " ;;
 image) [ -e "$STATE/image" ] ;;
@@ -128,7 +138,9 @@ describe("the switch scripts", () => {
 					: "gone",
 			]),
 		);
-	const run = (script: typeof switchToCaddyScript) => {
+	const run = (
+		script: typeof switchToCaddyScript | typeof updateCaddyScript,
+	) => {
 		const options = {
 			image: "caddy:2.11.9",
 			caddy: CADDY,
@@ -147,6 +159,7 @@ describe("the switch scripts", () => {
 					NODE_ENV: "test",
 					PATH: `${join(folder, "bin")}:/usr/bin:/bin`,
 					STATE: state,
+					AUTOSAVE: join(caddyPath, "config/caddy/autosave.json"),
 				},
 			},
 		);
@@ -256,5 +269,134 @@ describe("the switch scripts", () => {
 			[CADDY]: "gone",
 			[TRAEFIK]: "running always",
 		});
+	});
+
+	const NEW = "caddy:2.11.9";
+	const serving = () => `${read(`${CADDY}.image`)} ${containers()[CADDY]}`;
+	const leftovers = () =>
+		["next", "previous"].filter((name) =>
+			existsSync(join(state, `${CADDY}-${name}.status`)),
+		);
+	const oldCaddy = () => {
+		container(CADDY, "running", "always");
+		put(`${CADDY}.image`, "caddy:2.10.2");
+		mkdirSync(join(caddyPath, "config/caddy"), { recursive: true });
+		writeFileSync(join(caddyPath, "config/caddy/autosave.json"), "old");
+	};
+
+	it("update: replaces the container, keeps its networks, removes its copies", () => {
+		oldCaddy();
+		expect(run(updateCaddyScript)).toEqual({
+			status: 0,
+			stdout: `Caddy runs ${NEW}`,
+			stderr: "",
+		});
+		expect(serving()).toBe("new running always");
+		expect(read(`${CADDY}.networks`)).toBe("dokploy-network isolated ");
+		expect(leftovers()).toEqual([]);
+		expect(readdirSync(join(caddyPath, "config/caddy"))).toEqual([
+			"autosave.json",
+		]);
+		expect(existsSync(join(caddyPath, "switching"))).toBe(false);
+	});
+
+	it("update: leaves everything as it is when Docker cannot list containers", () => {
+		oldCaddy();
+		put("unreachable", "");
+		expect(run(updateCaddyScript)).toMatchObject({ status: 1, stdout: "" });
+		expect(serving()).toBe("caddy:2.10.2 running always");
+	});
+
+	it("update: leaves Caddy alone when the new image rejects the configuration", () => {
+		oldCaddy();
+		put("rejects");
+		const { status, stderr } = run(updateCaddyScript);
+		expect(status).toBe(1);
+		expect(stderr).toBe(
+			`Error: unrecognized directive\n${NEW} does not accept this server's configuration, so Caddy was left as it is`,
+		);
+		expect(serving()).toBe("caddy:2.10.2 running always");
+		expect(leftovers()).toEqual([]);
+	});
+
+	it("update: puts the previous container and its saved config back when the new one exits", () => {
+		oldCaddy();
+		put("crashes-new");
+		const { status, stderr } = run(updateCaddyScript);
+		expect(status).toBe(1);
+		expect(stderr).toBe(
+			"The update did not finish, so the previous Caddy is serving again",
+		);
+		expect(serving()).toBe("caddy:2.10.2 running always");
+		expect(leftovers()).toEqual([]);
+		expect(
+			readFileSync(join(caddyPath, "config/caddy/autosave.json"), "utf8"),
+		).toBe("old");
+	});
+
+	it("update: leaves no saved config of the new Caddy behind where the old one had none", () => {
+		container(CADDY, "running", "always");
+		put(`${CADDY}.image`, "caddy:2.10.2");
+		put("autosaves");
+		put("crashes-new");
+		expect(run(updateCaddyScript).status).toBe(1);
+		expect(serving()).toBe("caddy:2.10.2 running always");
+		expect(existsSync(join(caddyPath, "config/caddy/autosave.json"))).toBe(
+			false,
+		);
+		expect(
+			existsSync(join(caddyPath, "config/caddy/autosave.json.absent")),
+		).toBe(false);
+	});
+
+	it("update: does nothing to a Caddy that is current, and starts one that was stopped", () => {
+		container(CADDY, "exited", "always");
+		put(`${CADDY}.image`, NEW);
+		expect(run(updateCaddyScript).stdout).toBe(`Caddy already runs ${NEW}`);
+		expect(serving()).toBe(`${NEW} running always`);
+	});
+
+	const move = (from: string, to: string) => {
+		for (const file of ["status", "restart", "count", "networks", "image"]) {
+			writeFileSync(join(state, `${to}.${file}`), read(`${from}.${file}`));
+			rmSync(join(state, `${from}.${file}`));
+		}
+	};
+	const staged = () => {
+		oldCaddy();
+		put(`${CADDY}.status`, "exited");
+		container(`${CADDY}-next`, "running", "no");
+		put(`${CADDY}-next.image`, "new");
+	};
+
+	it.each([
+		["before the renames", () => {}],
+		["between the renames", () => move(CADDY, `${CADDY}-previous`)],
+		[
+			"after the renames, before the restart policy",
+			() => {
+				move(CADDY, `${CADDY}-previous`);
+				move(`${CADDY}-next`, CADDY);
+			},
+		],
+	])(
+		"update: starts over from the old Caddy after a run killed %s",
+		(_, kill) => {
+			staged();
+			kill();
+			expect(run(updateCaddyScript).stdout).toBe(`Caddy runs ${NEW}`);
+			expect(serving()).toBe("new running always");
+			expect(leftovers()).toEqual([]);
+		},
+	);
+
+	it("update: keeps a new Caddy that was killed after it took over", () => {
+		staged();
+		move(CADDY, `${CADDY}-previous`);
+		move(`${CADDY}-next`, CADDY);
+		put(`${CADDY}.restart`, "always");
+		put(`${CADDY}.image`, NEW);
+		expect(run(updateCaddyScript).stdout).toBe(`Caddy already runs ${NEW}`);
+		expect(leftovers()).toEqual([]);
 	});
 });

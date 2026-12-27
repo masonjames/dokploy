@@ -42,7 +42,8 @@ commit it was last merged from.
   goes into `mj/prod-caddy` by pull request. See
   [Syncing with upstream](docs/operations/upstream-sync.md).
 - **Caddy.** The fork runs the official `caddy` image at a pinned version and
-  raises the pin as Caddy releases.
+  raises the pin as Caddy releases. A server moves to the new image from its
+  Caddy page.
 
 ## License
 

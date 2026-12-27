@@ -118,7 +118,7 @@ const changeCaddyFile = async (
 	// The switch holds the queue for minutes, and may leave no Caddy to ask.
 	if (caddySwitch(serverId)?.status === "running") {
 		throw refuse(
-			"A switch is running on this server. Try again when it is done",
+			"A switch or an update is running on this server. Try again when it is done",
 		);
 	}
 	const own = quote([target]);

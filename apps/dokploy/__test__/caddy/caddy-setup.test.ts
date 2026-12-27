@@ -5,13 +5,17 @@ import { setWebServerProvider } from "@dokploy/server/services/web-server-settin
 import {
 	checkWebServerSwitch,
 	switchWebServer,
+	updateCaddy,
 } from "@dokploy/server/setup/caddy-setup";
 import {
 	getDefaultMiddlewares,
 	getDefaultServerTraefikConfig,
 	initializeStandaloneTraefik,
 } from "@dokploy/server/setup/traefik-setup";
-import { caddySwitch } from "@dokploy/server/utils/caddy/sync";
+import {
+	caddySwitch,
+	recordCaddySwitch,
+} from "@dokploy/server/utils/caddy/sync";
 import { ExecError } from "@dokploy/server/utils/process/ExecError";
 import {
 	execAsyncRemote,
@@ -99,6 +103,7 @@ let caddyAccepts: boolean;
 let traefikContainer: string;
 let written: Record<string, string>;
 let providerWhenScriptRan: string;
+let caddyRuns: string;
 
 beforeEach(() => {
 	vi.clearAllMocks();
@@ -118,6 +123,7 @@ beforeEach(() => {
 	script = () => "Caddy is serving";
 	docker = "/dokploy-caddy running always\n/dokploy-traefik exited no";
 	caddyAccepts = true;
+	caddyRuns = "dokploy-caddy caddy:2.11.9 running";
 	traefikContainer = "standalone";
 	written = {};
 	vi.mocked(db.query.domains.findMany).mockImplementation(((config: {
@@ -169,6 +175,7 @@ beforeEach(() => {
 			providerWhenScriptRan = provider;
 			return reply(script());
 		}
+		if (command.includes("docker ps -a --filter")) return reply(caddyRuns);
 		if (command.includes(".HostConfig.RestartPolicy.Name"))
 			return reply(docker);
 		if (command.startsWith("cat ")) {
@@ -423,5 +430,79 @@ describe("the switch", () => {
 			serverId: SERVER,
 		});
 		expect(provider).toBe("traefik");
+	});
+});
+
+describe("the update", () => {
+	beforeEach(() => {
+		provider = "caddy";
+	});
+
+	it("is refused on Traefik and while a switch runs, and records what Docker confirms", async () => {
+		provider = "traefik";
+		await expect(updateCaddy(SERVER)).rejects.toThrow("runs Traefik");
+		provider = "caddy";
+		recordCaddySwitch(SERVER, {
+			target: "traefik",
+			status: "running",
+			message: "",
+		});
+		await expect(updateCaddy(SERVER)).rejects.toThrow("already running");
+		recordCaddySwitch(SERVER, {
+			target: "traefik",
+			status: "failed",
+			message: "",
+		});
+		await updateCaddy(SERVER);
+		expect(await settled()).toEqual({
+			target: "caddy",
+			update: true,
+			status: "done",
+			message: "Caddy runs caddy:2.11.9",
+		});
+	});
+
+	it("reports the new image's verdict when it rejects the configuration", async () => {
+		caddyRuns = "dokploy-caddy caddy:2.10.2 running";
+		script = () => {
+			throw new ExecError("failed", {
+				command: "script",
+				stderr:
+					'{"level":"info","msg":"using config from file"}\n{"level":"error","msg":"adapting config using caddyfile: unrecognized directive: x"}\ncaddy:2.11.9 does not accept this server\'s configuration, so Caddy was left as it is\n',
+			});
+		};
+		await updateCaddy(SERVER);
+		expect(await settled()).toMatchObject({
+			status: "failed",
+			message:
+				"adapting config using caddyfile: unrecognized directive: x\ncaddy:2.11.9 does not accept this server's configuration, so Caddy was left as it is",
+		});
+	});
+
+	it("follows Docker when the connection drops while the script runs", async () => {
+		script = () => {
+			throw new Error("SSH connection error");
+		};
+		await updateCaddy(SERVER);
+		expect(await settled()).toMatchObject({
+			status: "done",
+			message: "Caddy runs caddy:2.11.9",
+		});
+		caddyRuns = "dokploy-caddy caddy:2.10.2 running";
+		script = () => {
+			throw new ExecError("SSH connection error", { command: "script" });
+		};
+		await updateCaddy(SERVER);
+		expect(await settled()).toMatchObject({
+			status: "failed",
+			message: "SSH connection error",
+		});
+	});
+
+	it("does not call an update done while its previous container is left", async () => {
+		caddyRuns =
+			"dokploy-caddy caddy:2.11.9 running\ndokploy-caddy-previous caddy:2.10.2 exited";
+		await updateCaddy(SERVER);
+		expect(await settled()).toMatchObject({ status: "failed" });
 	});
 });

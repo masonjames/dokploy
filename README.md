@@ -12,6 +12,7 @@ This fork is maintained by Mason James. It is not affiliated with, endorsed by o
 - **A Caddy page for every server**: see the running image and whether the live configuration is current, reload, and read the logs.
 - **Your own configuration**: add `.caddy` files for global options and extra sites. Caddy checks each change before it goes live, and a rejected change is rolled back.
 - **Request logs**: the Requests view reads Caddy's access log, with secrets redacted.
+- **Updates**: when the fork ships a newer Caddy, update a server from its page. The new image checks the server's configuration first, and the old container comes back if the new one does not start.
 - **Switching**: move a server from Traefik to Caddy, or back, from its page.
 
 ## ✨ Features
