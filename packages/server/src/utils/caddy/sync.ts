@@ -75,7 +75,7 @@ globalForCaddy.__dokployCaddySync ??= {
 
 const state = globalForCaddy.__dokployCaddySync;
 
-const queueKey = (serverId?: string | null) => serverId ?? "dokploy";
+const queueKey = (serverId?: string | null) => serverId || "dokploy";
 
 /**
  * How the last provider switch on a server went, for as long as this process
@@ -97,6 +97,20 @@ export const recordCaddySwitch = (
  */
 export const caddySyncError = (serverId?: string | null) =>
 	state.failed.get(queueKey(serverId));
+
+/**
+ * The image and state of a server's Caddy container as Docker reports them,
+ * or null when there is no such container. Listed, not inspected, so that a
+ * Docker that cannot be asked fails instead of looking like no container.
+ */
+export const caddyContainer = async (serverId?: string | null) => {
+	const { stdout } = await runOn(
+		serverId,
+		`docker ps -a --filter 'name=^${CADDY_CONTAINER}$' --format '{{.Image}} {{.State}}'`,
+	);
+	const [image, status] = stdout.trim().split(" ");
+	return image && status ? { image, status } : null;
+};
 
 /**
  * Runs tasks for one server one at a time. The provider switch goes through
@@ -407,15 +421,25 @@ export const loadCaddyState = async (
 	};
 };
 
-// Caddy prints log lines around its verdict. The admin should see the verdict,
-// not the command.
+// Caddy prints log lines around its verdict, as text or as JSON depending on
+// the command. The admin should see the verdict, not the command.
 export const caddyError = (error: unknown) => {
 	if (!(error instanceof ExecError)) {
 		return error instanceof Error ? error : new Error(String(error));
 	}
 	const output = [error.stderr, error.stdout].filter(Boolean).join("\n").trim();
+	const lines = output.split("\n");
+	const logged = lines.flatMap((line) => {
+		try {
+			const { level, msg } = JSON.parse(line);
+			return level === "error" && typeof msg === "string" ? [msg] : [];
+		} catch {
+			return [];
+		}
+	});
 	return new Error(
-		output.split("\n").find((line) => line.startsWith("Error:")) ||
+		lines.find((line) => line.startsWith("Error:")) ||
+			logged.at(-1) ||
 			output ||
 			error.message,
 	);

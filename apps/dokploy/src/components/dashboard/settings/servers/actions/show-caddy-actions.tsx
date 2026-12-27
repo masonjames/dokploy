@@ -12,7 +12,6 @@ import {
 } from "~/components/ui/dropdown-menu";
 import { api } from "~/utils/api";
 import { ShowModalLogs } from "../../web-server/show-modal-logs";
-import { SwitchWebServer } from "../../web-server/switch-web-server";
 
 interface Props {
 	serverId?: string;
@@ -80,14 +79,6 @@ export const ShowCaddyActions = ({ serverId }: Props) => {
 							View Logs
 						</DropdownMenuItem>
 					</ShowModalLogs>
-					<SwitchWebServer serverId={serverId} provider="caddy">
-						<DropdownMenuItem
-							onSelect={(e) => e.preventDefault()}
-							className="cursor-pointer"
-						>
-							<span>Switch to Traefik</span>
-						</DropdownMenuItem>
-					</SwitchWebServer>
 				</DropdownMenuGroup>
 			</DropdownMenuContent>
 		</DropdownMenu>

@@ -11,7 +11,7 @@ export const INFRA_SECTIONS = [
 	"monitoring",
 	"docker",
 	"networks",
-	"traefik",
+	"proxy",
 	"security",
 	"schedules",
 	"requests",
@@ -24,7 +24,7 @@ export const SECTION_PATHS = {
 	monitoring: "/infrastructure/$serverId/monitoring",
 	docker: "/infrastructure/$serverId/docker",
 	networks: "/infrastructure/$serverId/networks",
-	traefik: "/infrastructure/$serverId/traefik",
+	proxy: "/infrastructure/$serverId/proxy",
 	security: "/infrastructure/$serverId/security",
 	schedules: "/infrastructure/$serverId/schedules",
 	requests: "/infrastructure/$serverId/requests",
@@ -35,7 +35,8 @@ export const SECTION_LABELS: Record<InfraSection, string> = {
 	monitoring: "Monitoring",
 	docker: "Docker",
 	networks: "Networks",
-	traefik: "Traefik",
+	// The tab shows the name of the proxy the server runs once that is known.
+	proxy: "Proxy",
 	security: "Security",
 	schedules: "Schedules",
 	requests: "Requests",
@@ -93,7 +94,7 @@ export const visibleSections = ({
 		monitoring: !isBuild && !!permissions?.monitoring.read && canReadDocker,
 		docker: canReadDocker,
 		networks: !isBuild && canReadDocker,
-		traefik: !isBuild && !!permissions?.traefikFiles.read,
+		proxy: !isBuild && !!permissions?.traefikFiles.read,
 		security: !isLocal && !!permissions?.server.read,
 		// Host-level schedules are owner/admin only on the server (schedule.list).
 		schedules:
