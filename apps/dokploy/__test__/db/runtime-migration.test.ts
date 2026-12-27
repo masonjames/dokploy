@@ -50,9 +50,16 @@ describe("runtime migrations", () => {
 			{ max: 1 },
 		);
 		expect(mocks.drizzle).toHaveBeenCalledWith(mocks.sql);
-		expect(mocks.migrate).toHaveBeenCalledWith(mocks.db, {
-			migrationsFolder: "drizzle",
-		});
+		expect(mocks.migrate.mock.calls).toEqual([
+			[mocks.db, { migrationsFolder: "drizzle" }],
+			[
+				mocks.db,
+				{
+					migrationsFolder: "drizzle/fork",
+					migrationsTable: "__drizzle_migrations_fork",
+				},
+			],
+		]);
 		expect(mocks.logger.log).toHaveBeenCalledWith("Migration complete");
 		expect(mocks.logger.error).not.toHaveBeenCalled();
 		expect(mocks.sql.end).toHaveBeenCalledTimes(1);
@@ -64,9 +71,16 @@ describe("runtime migrations", () => {
 			migrationsFolder: "/app/drizzle",
 		});
 
-		expect(mocks.migrate).toHaveBeenCalledWith(mocks.db, {
-			migrationsFolder: "/app/drizzle",
-		});
+		expect(mocks.migrate.mock.calls).toEqual([
+			[mocks.db, { migrationsFolder: "/app/drizzle" }],
+			[
+				mocks.db,
+				{
+					migrationsFolder: "/app/drizzle/fork",
+					migrationsTable: "__drizzle_migrations_fork",
+				},
+			],
+		]);
 		expect(mocks.sql.end).toHaveBeenCalledTimes(1);
 	});
 
