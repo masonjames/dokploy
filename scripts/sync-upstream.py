@@ -21,7 +21,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM_URL = "https://github.com/Dokploy/dokploy.git"
-FORK = "masonjames/dokploy"
+FORK = "masonjames/dokploy-caddy"
 CANARY = "refs/sync/canary"
 PROD = "origin/mj/prod-caddy"
 SYNC_BRANCH = "mj/canary"
