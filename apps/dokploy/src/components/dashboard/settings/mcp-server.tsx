@@ -41,7 +41,8 @@ export const McpServer = () => {
 					</CardTitle>
 					<CardDescription>
 						Let AI clients like Claude or Cursor manage your services. Each user
-						signs in and chooses what to connect.
+						signs in and chooses what to connect. Read-only API keys work
+						without this setting.
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="flex flex-col gap-4 border-t px-3 py-6 sm:px-6">
