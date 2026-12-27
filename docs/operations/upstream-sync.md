@@ -1,0 +1,59 @@
+# Syncing with upstream
+
+`scripts/sync-upstream.py` keeps the fork ready for the next upstream release.
+Conflicts are resolved as upstream canary moves, so that little is left to do on
+release day.
+
+| Branch | Holds |
+| --- | --- |
+| `mj/prod-caddy` | What production runs. Takes upstream releases only, by pull request. |
+| `mj/canary` | `mj/prod-caddy` plus the latest upstream canary. Never deployed. |
+| `mj/release-vX.Y.Z` | One upstream release, on its way into `mj/prod-caddy`. |
+
+## Every day
+
+```bash
+scripts/sync-upstream.py status
+scripts/sync-upstream.py canary --push
+```
+
+This needs a clean checkout, the Node version in `.nvmrc`, pnpm, and `gh` for
+`release --push`. It merges both sides into `mj/canary`, adds the fork's columns
+to upstream's new Drizzle snapshots, and runs the release contract, type check,
+tests and schema drift check. It pushes only if all of them pass.
+
+If it stops, fix the cause, commit, and run the same command again.
+
+Run it from a scheduled Claude session or by hand. GitHub Actions is not used.
+
+## When upstream releases
+
+```bash
+scripts/sync-upstream.py release --push
+```
+
+The release branch starts from the newest `mj/canary` commit that has no upstream
+code beyond the tag. It keeps the conflict fixes made so far and leaves out
+canary work that upstream has not released. The command then runs the same
+checks and opens a pull request.
+
+1. Merge the pull request with a merge commit. A squash loses the merge base, and
+   the next sync would raise every conflict again.
+2. Build and scan the image. The checks above do not build it.
+3. Follow the platform-infra
+   [candidate preflight](https://github.com/masonjames/platform-infra/blob/main/docs/runbooks/workflows/dokploy-fork-candidate-preflight.md)
+   for the 72-hour cooldown and the migration rehearsal. Deployment needs its own
+   approval.
+
+## Usual conflicts
+
+| Where | Keep |
+| --- | --- |
+| `Dockerfile` | The fork's pinned, patched image. Add any new package or tool that upstream needs. |
+| `packages/server/src/services/*`, builders | The fork's `withHostBuildAdmission` block around every pull and build. Put upstream's new steps inside it if they pull or build, and after it if not. |
+| Web server code and settings pages | Both Traefik and Caddy. A new Traefik action needs a Caddy version or a refusal on Caddy servers. |
+| `pnpm-lock.yaml` | Upstream's file, then `pnpm install --lockfile-only` to add the fork's overrides. |
+| `drizzle/meta/_journal.json` | Upstream's numbers and timestamps. Renumber a fork migration that production has not applied. Never change one that it has. |
+
+If upstream changes the Node version, also change the pinned images in the
+`Dockerfile` and the versions in `scripts/test-mason-release.py`.

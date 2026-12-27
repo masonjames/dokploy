@@ -22,50 +22,17 @@ current_snapshot = json.loads(
     (ROOT / "apps/dokploy/drizzle/meta/0190_snapshot.json").read_text()
 )
 
-assert package["version"] == "v0.32.0"
-assert [entry["tag"] for entry in journal[-40:]] == [
+assert re.fullmatch(r"v\d+\.\d+\.\d+", package["version"])
+# Migrations the fork wrote or renumbered. Production has applied them, so they never change.
+assert [entry["tag"] for entry in journal[186:191]] == [
     "0186_heavy_mathemanic",
     "0187_grey_domino",
     "0188_crazy_lionheart",
     "0189_dockhand_image_only_revision",
     "0190_upstream_v0305",
-    "0191_cool_christian_walker",
-    "0192_light_lake",
-    "0193_chemical_the_liberteens",
-    "0194_acoustic_prima",
-    "0195_classy_whirlwind",
-    "0196_worthless_ravenous",
-    "0197_logs_and_metrics",
-    "0198_nostalgic_mongoose",
-    "0199_whitelabeling_config_defaults",
-    "0200_clever_pretty_boy",
-    "0201_whole_wind_dancer",
-    "0202_melted_hobgoblin",
-    "0203_cooing_prodigy",
-    "0204_inactive_accounts",
-    "0205_charming_lord_tyger",
-    "0206_instance_ownership_transfer",
-    "0207_sensitive_action_verification",
-    "0208_black_johnny_storm",
-    "0209_fine_gideon",
-    "0210_swarm_log_driver",
-    "0211_backup_encryption",
-    "0212_project_assignments",
-    "0213_org_sign_in_requirement",
-    "0214_easy_fat_cobra",
-    "0215_agent_monitoring",
-    "0216_azure_devops",
-    "0217_s3_env_auth_organization",
-    "0218_git_provider_repository_exclusions",
-    "0219_resource_limit_profiles",
-    "0220_mcp_oauth",
-    "0221_api_key_access",
-    "0222_damp_famine",
-    "0223_preview_deployments_branches",
-    "0224_notification_project_ids",
-    "0225_audit_log_context",
 ]
-assert all(a["when"] < b["when"] for a, b in zip(journal[-40:], journal[-39:]))
+assert [entry["idx"] for entry in journal] == list(range(len(journal)))
+assert all(a["when"] < b["when"] for a, b in zip(journal[186:], journal[187:]))
 for statement in (
     'ADD VALUE \'porkbun\'',
     'ADD VALUE \'phase\'',
@@ -82,7 +49,7 @@ assert "dockerId" in current_snapshot["tables"]["public.network"]["columns"]
 assert "onboardingCompletedAt" in current_snapshot["tables"]["public.user"]["columns"]
 
 # Drizzle skips migrations older than the installed timestamp; preserve the fork chain.
-for number in range(191, 226):
+for number in range(191, len(journal)):
     snapshot = json.loads(
         (ROOT / f"apps/dokploy/drizzle/meta/{number:04}_snapshot.json").read_text()
     )
