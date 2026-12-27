@@ -1,5 +1,6 @@
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { paths } from "@dokploy/server/constants";
 
 export const getShell = () => {
@@ -13,11 +14,20 @@ export const getShell = () => {
 	}
 };
 
+// public-ip's own timeout does not always end an IPv6 lookup on a blocked network.
+const endLookupAfter = <T>(lookup: Promise<T>, ms: number) =>
+	Promise.race([
+		lookup,
+		sleep(ms, undefined, { ref: false }).then((): never => {
+			throw new Error("The lookup timed out");
+		}),
+	]);
+
 export const getPublicIpWithFallback = async () => {
 	// @ts-ignore
 	let ip = null;
 	try {
-		ip = await (await import("public-ip")).publicIpv4();
+		ip = await endLookupAfter((await import("public-ip")).publicIpv4(), 6000);
 	} catch (error) {
 		console.log(
 			"Error obtaining public IPv4 address, falling back to IPv6",
@@ -25,7 +35,7 @@ export const getPublicIpWithFallback = async () => {
 			error.message,
 		);
 		try {
-			ip = await (await import("public-ip")).publicIpv6();
+			ip = await endLookupAfter((await import("public-ip")).publicIpv6(), 6000);
 		} catch (error) {
 			// @ts-ignore
 			console.error("Error obtaining public IPv6 address", error.message);
