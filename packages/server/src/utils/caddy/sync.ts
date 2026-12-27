@@ -102,18 +102,27 @@ export const caddySyncError = (serverId?: string | null) =>
 	state.failed.get(queueKey(serverId));
 
 /**
- * The image and state of a server's Caddy container as Docker reports them,
- * or null when there is no such container. Listed, not inspected, so that a
- * Docker that cannot be asked fails instead of looking like no container.
+ * The image and state of a server's Caddy or Traefik container as Docker
+ * reports them, or null when there is no such container. Listed, not
+ * inspected, so that a Docker that cannot be asked fails instead of looking
+ * like no container.
  */
-export const caddyContainer = async (serverId?: string | null) => {
+export const webServerContainer = async (
+	provider: "caddy" | "traefik",
+	serverId?: string | null,
+) => {
+	// Traefik may run as a Swarm service, which adds a suffix to the name.
 	const { stdout } = await runOn(
 		serverId,
-		`docker ps -a --filter 'name=^${CADDY_CONTAINER}$' --format '{{.Image}} {{.State}}'`,
+		`docker ps -a --filter 'name=^dokploy-${provider}(\\.|$)' --format '{{.Image}} {{.State}}'`,
 	);
-	const [image, status] = stdout.trim().split(" ");
+	// Docker lists the newest first, and a service keeps its replaced ones.
+	const [image, status] = stdout.trim().split(/\s+/);
 	return image && status ? { image, status } : null;
 };
+
+export const caddyContainer = (serverId?: string | null) =>
+	webServerContainer("caddy", serverId);
 
 /**
  * Runs tasks for one server one at a time. The provider switch goes through

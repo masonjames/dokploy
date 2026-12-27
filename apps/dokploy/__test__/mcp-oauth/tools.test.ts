@@ -2,7 +2,11 @@ import { parse } from "dotenv";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { appRouter } from "@/server/api/root";
 import { isAllowedForOAuthClient } from "@/server/api/utils/oauth-access";
-import { mergeEnv, redactSecrets } from "@/server/mcp/redact";
+import {
+	mergeEnv,
+	redactSecrets,
+	redactWebServerConfig,
+} from "@/server/mcp/redact";
 import { callTool, toolDefinitions } from "@/server/mcp/tools";
 
 const ctx = { session: null, user: null } as never;
@@ -45,6 +49,24 @@ describe("calling a tool", () => {
 			"compose-update",
 			{ composeId: "c", composeFile: "x: [REDACTED]" },
 			"can't be saved",
+		],
+		[
+			"a private key next to the configuration",
+			"webServer-readFile",
+			{ path: "/etc/dokploy/traefik/dynamic/certificates/a/privkey.key" },
+			"Only configuration files",
+		],
+		[
+			"a certificate store",
+			"webServer-readFile",
+			{ path: "/etc/dokploy/traefik/dynamic/acme.json" },
+			"Only configuration files",
+		],
+		[
+			"a change to Traefik's main configuration",
+			"webServer-saveFile",
+			{ path: "/etc/dokploy/traefik/traefik.yml", content: "a: 1" },
+			"Only .caddy files",
 		],
 		["a request without a user", "project-all", {}, "UNAUTHORIZED"],
 	])("rejects %s", async (_case, name, args, message) => {
@@ -166,5 +188,31 @@ describe("mergeEnv", () => {
 
 	it("works from an empty environment", () => {
 		expect(mergeEnv(null, { A: "1" }, [])).toBe("A=1");
+	});
+});
+
+describe("web server configuration", () => {
+	it.each([
+		["basic_auth {\n\tann $2a$14$abcDEF/ghi.\n}", "abcDEF"],
+		["users:\n  - 'ann:$apr1$salt$hash'", "salt$hash"],
+		["\tacme_dns cloudflare cf-value", "cf-value"],
+		['\theader_up Authorization "Bearer abc"', "Bearer abc"],
+		["  X-Api-Key: abc123", "abc123"],
+		["  - 'CF_TOKEN=abc123'", "abc123"],
+		["# token abc123", "abc123"],
+		[
+			"keyFile: |\n  -----BEGIN EC PRIVATE KEY-----\n  abc123\n  -----END EC PRIVATE KEY-----",
+			"abc123",
+		],
+	])("hides the secret in %j", (config, secret) => {
+		const redacted = redactWebServerConfig(config);
+		expect(redacted).not.toContain(secret);
+		expect(redacted).toContain("[REDACTED]");
+	});
+
+	it("keeps placeholders and ordinary lines", () => {
+		const config =
+			"a.example.com {\n\ttls {\n\t\tdns cloudflare {env.CF_TOKEN}\n\t}\n\theader_up X-Token {$TOKEN}\n\treverse_proxy app:3000\n}";
+		expect(redactWebServerConfig(config)).toBe(config);
 	});
 });
