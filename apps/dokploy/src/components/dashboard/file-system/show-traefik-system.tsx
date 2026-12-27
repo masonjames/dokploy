@@ -5,6 +5,7 @@ import { EmptyState } from "~/components/shared/list-states";
 import { Tree } from "~/components/ui/file-tree";
 import { Skeleton } from "~/components/ui/skeleton";
 import { api } from "~/utils/api";
+import { NewCaddyFile } from "./new-caddy-file";
 import { ShowCaddyFile } from "./show-caddy-file";
 import { ShowTraefikFile } from "./show-traefik-file";
 
@@ -13,6 +14,13 @@ interface Props {
 }
 export const ShowTraefikSystem = ({ serverId }: Props) => {
 	const [file, setFile] = React.useState<null | string>(null);
+	// The tree keeps its own selection, so it is remounted when the open file
+	// changes from outside it.
+	const [treeKey, setTreeKey] = React.useState(0);
+	const openFile = (path: string | null) => {
+		setFile(path);
+		setTreeKey((key) => key + 1);
+	};
 
 	const {
 		data: directories,
@@ -28,17 +36,35 @@ export const ShowTraefikSystem = ({ serverId }: Props) => {
 		},
 	);
 
+	const { data: permissions } = api.user.getPermissions.useQuery();
+
 	// A Caddy server lists Caddy's own folder, which starts with the Caddyfile.
-	const isCaddy = directories?.[0]?.name === "Caddyfile";
+	const caddyfile = directories?.[0];
+	const isCaddy = caddyfile?.name === "Caddyfile";
 
 	return (
 		<div className="flex w-full flex-col gap-3">
 			{isCaddy ? (
-				<p className="text-xs text-muted-foreground">
-					<code className="text-foreground">/etc/dokploy/caddy</code> · Your own
-					configuration goes in global/ and sites/. If Caddy rejects a file, the
-					previous version is kept.
-				</p>
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<p className="text-xs text-muted-foreground">
+						<code className="text-foreground">/etc/dokploy/caddy</code> · Your
+						own configuration goes in global/ and sites/. If Caddy rejects a
+						change, the file is left as it was.
+					</p>
+					{permissions?.traefikFiles.write && (
+						<NewCaddyFile
+							root={caddyfile.id.slice(0, -"/Caddyfile".length)}
+							taken={
+								directories?.flatMap((entry) =>
+									"children" in entry
+										? (entry.children?.map((child) => child.id) ?? [])
+										: [],
+								) ?? []
+							}
+							onCreate={openFile}
+						/>
+					)}
+				</div>
 			) : (
 				<p className="text-xs text-muted-foreground">
 					<code className="text-foreground">/etc/dokploy/traefik</code> ·
@@ -70,6 +96,8 @@ export const ShowTraefikSystem = ({ serverId }: Props) => {
 			) : directories?.length ? (
 				<div className="flex min-h-[640px] flex-col overflow-hidden rounded-lg border border-border lg:flex-row">
 					<Tree
+						key={treeKey}
+						initialSelectedItemId={file ?? undefined}
 						data={directories}
 						className="w-full shrink-0 border-b border-border lg:w-64 lg:border-r lg:border-b-0"
 						onSelectChange={(item) => setFile(item?.id || null)}
@@ -78,7 +106,11 @@ export const ShowTraefikSystem = ({ serverId }: Props) => {
 					/>
 					<div className="min-w-0 flex-1">
 						{file && isCaddy ? (
-							<ShowCaddyFile path={file} serverId={serverId} />
+							<ShowCaddyFile
+								path={file}
+								serverId={serverId}
+								onListChange={openFile}
+							/>
 						) : file ? (
 							<ShowTraefikFile path={file} serverId={serverId} />
 						) : (

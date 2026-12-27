@@ -31,6 +31,7 @@ import {
 } from "./sections";
 import { ServerHeader } from "./server-header";
 import { ServerList } from "./server-list";
+import { useWebServerProvider, WEB_SERVER_NAMES } from "./web-server-overview";
 
 const useActiveSection = () =>
 	useLocation({
@@ -52,6 +53,7 @@ export const useInfrastructure = (serverParam: string) => {
 	const server = servers.find((s) => s.serverId === serverId);
 	return {
 		isPending: deploy.isPending || build.isPending,
+		isCloud,
 		servers,
 		server,
 		serverId,
@@ -69,10 +71,11 @@ export const InfrastructureLayout = ({
 }: {
 	serverParam: string;
 }) => {
-	const { isPending, servers, server, serverId, sections } =
+	const { isPending, isCloud, servers, server, serverId, sections } =
 		useInfrastructure(serverParam);
 	const active = useActiveSection();
 	const contentRef = useSoloCard();
+	const webServer = useWebServerProvider(serverId, sections.includes("proxy"));
 
 	if (isPending) {
 		return (
@@ -91,6 +94,13 @@ export const InfrastructureLayout = ({
 					sections={sections}
 					active={active}
 					serverParam={serverParam}
+					proxyName={
+						webServer
+							? WEB_SERVER_NAMES[webServer.provider]
+							: isCloud
+								? WEB_SERVER_NAMES.traefik
+								: undefined
+					}
 				/>
 				<div
 					key={`${serverParam}-${active}`}
@@ -108,10 +118,12 @@ const SectionTabs = ({
 	sections,
 	active,
 	serverParam,
+	proxyName,
 }: {
 	sections: InfraSection[];
 	active?: InfraSection;
 	serverParam: string;
+	proxyName?: string;
 }) => {
 	const navRef = useRef<HTMLElement>(null);
 
@@ -141,7 +153,7 @@ const SectionTabs = ({
 							"text-foreground shadow-[inset_0_-1px_0_var(--foreground)]",
 					)}
 				>
-					{SECTION_LABELS[section]}
+					{(section === "proxy" && proxyName) || SECTION_LABELS[section]}
 				</Link>
 			))}
 		</nav>

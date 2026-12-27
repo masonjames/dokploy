@@ -3,7 +3,6 @@ import { paths } from "@dokploy/server/constants";
 import { getWebServerProvider } from "@dokploy/server/services/web-server-settings";
 import { TRPCError } from "@trpc/server";
 import { quote } from "shell-quote";
-import { readConfigInPath } from "../traefik/application";
 import {
 	applyCaddy,
 	caddySwitch,
@@ -68,14 +67,25 @@ export const listCaddyFiles = async (serverId?: string | null) => {
 	];
 };
 
+// What the file holds now, or null when there is none. Read in one command,
+// because a remote `cat` cannot tell an empty file from a missing one. The
+// marker is matched without its newline, in case the output arrives trimmed.
+const readOwnFile = async (target: string, serverId?: string | null) => {
+	const { stdout } = await runOn(
+		serverId,
+		`if [ -e ${quote([target])} ]; then echo 1; cat ${quote([target])}; else echo 0; fi`,
+	);
+	return stdout.startsWith("1") ? stdout.slice(2) : null;
+};
+
 /**
- * Saves one of the admin's files and has Caddy load it. If Caddy rejects the
- * result, the previous content is put back, so that nobody can leave a file
+ * Changes one of the admin's files and has Caddy load the result. If Caddy
+ * rejects it, the file is put back as it was, so that nobody can leave a file
  * behind that blocks every later configuration change on the server.
  */
-export const saveCaddyFile = async (
+const changeCaddyFile = async (
 	file: string,
-	content: string,
+	content: string | null,
 	serverId?: string | null,
 ) => {
 	const target = caddyFilePath(file, serverId);
@@ -90,21 +100,34 @@ export const saveCaddyFile = async (
 	// The switch holds the queue for minutes, and may leave no Caddy to ask.
 	if (caddySwitch(serverId)?.status === "running") {
 		throw refuse(
-			"A switch is running on this server. Save again when it is done",
+			"A switch is running on this server. Try again when it is done",
 		);
 	}
-	// In the queue, so that no sync and no other save runs between the write
+	const put = (value: string | null) =>
+		value === null
+			? runOn(serverId, `rm -f ${quote([target])}`)
+			: writeOn(serverId, target, value);
+	// In the queue, so that no sync and no other change runs between the write
 	// and Caddy's answer.
 	await withCaddyQueue(serverId, async () => {
-		const previous = await readConfigInPath(target, serverId ?? undefined);
-		await writeOn(serverId, target, content);
+		const previous = await readOwnFile(target, serverId);
+		await put(content);
 		try {
 			await applyCaddy(serverId, true);
 		} catch (error) {
-			await writeOn(serverId, target, previous ?? "");
+			await put(previous);
 			throw refuse(
-				`Caddy did not accept this file, so the previous version was kept. ${error instanceof Error ? error.message : String(error)}`,
+				`Caddy did not accept this, so the file was left as it was. ${error instanceof Error ? error.message : String(error)}`,
 			);
 		}
 	});
 };
+
+export const saveCaddyFile = (
+	file: string,
+	content: string,
+	serverId?: string | null,
+) => changeCaddyFile(file, content, serverId);
+
+export const removeCaddyFile = (file: string, serverId?: string | null) =>
+	changeCaddyFile(file, null, serverId);

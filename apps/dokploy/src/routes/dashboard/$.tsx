@@ -10,7 +10,7 @@ const LEGACY_INFRA_PAGES: Record<string, InfraSection> = {
 	swarm: "docker",
 	networks: "networks",
 	monitoring: "monitoring",
-	traefik: "traefik",
+	traefik: "proxy",
 	requests: "requests",
 	schedules: "schedules",
 	sandboxes: "sandboxes",
