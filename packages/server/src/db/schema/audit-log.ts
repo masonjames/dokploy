@@ -1,7 +1,7 @@
 import { relations } from "drizzle-orm";
 import { index, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { nanoid } from "nanoid";
-import type { AuditChange } from "../../services/proprietary/audit-changes";
+import type { AuditChange } from "../../services/replacements/audit-changes";
 import { organization } from "./account";
 import { user } from "./user";
 

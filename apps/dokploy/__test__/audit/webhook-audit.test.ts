@@ -15,7 +15,7 @@ vi.mock("@dokploy/server/db", () => ({
 	},
 }));
 
-vi.mock("@dokploy/server/services/proprietary/audit-log", () => ({
+vi.mock("@dokploy/server/services/replacements/audit-log", () => ({
 	createAuditLog: mocks.createAuditLog,
 }));
 

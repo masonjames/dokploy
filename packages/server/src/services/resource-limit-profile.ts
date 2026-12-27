@@ -22,7 +22,7 @@ import {
 	hasPermission,
 	type PermissionCtx,
 } from "@dokploy/server/services/permission";
-import { hasValidLicense } from "@dokploy/server/services/proprietary/license-key";
+import { hasValidLicense } from "@dokploy/server/services/replacements/license-key";
 import { calculateResources } from "@dokploy/server/utils/docker/utils";
 import { getRemoteDocker } from "@dokploy/server/utils/servers/remote-docker";
 import { TRPCError } from "@trpc/server";

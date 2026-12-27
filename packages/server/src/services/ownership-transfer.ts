@@ -26,7 +26,7 @@ import {
 	invalidateTrustedOriginsCache,
 	withInstanceOwnerLock,
 } from "./admin";
-import { createAuditLog } from "./proprietary/audit-log";
+import { createAuditLog } from "./replacements/audit-log";
 import { getWebServerSettings } from "./web-server-settings";
 
 const OWNERSHIP_TRANSFER_TTL_MS = 48 * 60 * 60 * 1000;

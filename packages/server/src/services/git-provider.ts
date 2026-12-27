@@ -2,8 +2,8 @@ import { db } from "@dokploy/server/db";
 import { gitProvider, member } from "@dokploy/server/db/schema";
 import { getApiKeyMember } from "@dokploy/server/services/api-key-access";
 import { hasPermission } from "@dokploy/server/services/permission";
-import { hasValidLicense } from "@dokploy/server/services/proprietary/license-key";
-import { getOrganizationOwnerId } from "@dokploy/server/services/proprietary/sso";
+import { hasValidLicense } from "@dokploy/server/services/replacements/license-key";
+import { getOrganizationOwnerId } from "@dokploy/server/services/replacements/sso";
 import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 

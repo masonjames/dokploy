@@ -20,8 +20,8 @@ import {
 	AuthError,
 	OnboardingLayout,
 } from "~/components/layouts/onboarding-layout";
-import { SignInWithGithub } from "~/components/proprietary/auth/sign-in-with-github";
-import { SignInWithGoogle } from "~/components/proprietary/auth/sign-in-with-google";
+import { SignInWithGithub } from "~/components/replacements/auth/sign-in-with-github";
+import { SignInWithGoogle } from "~/components/replacements/auth/sign-in-with-google";
 import { Button } from "~/components/ui/button";
 import {
 	Form,

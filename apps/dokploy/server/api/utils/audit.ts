@@ -4,8 +4,8 @@ import type {
 	AuditStatus,
 } from "@dokploy/server/db/schema";
 import { requestAuditFields } from "@dokploy/server/lib/audit-stream";
-import type { AuditSnapshot } from "@dokploy/server/services/proprietary/audit-changes";
-import { createAuditLog } from "@dokploy/server/services/proprietary/audit-log";
+import type { AuditSnapshot } from "@dokploy/server/services/replacements/audit-changes";
+import { createAuditLog } from "@dokploy/server/services/replacements/audit-log";
 
 export interface AuditCtx {
 	user: { id: string; email: string; role: string };
@@ -70,7 +70,6 @@ export const SENSITIVE_QUERY_PATHS = new Set([
 	"vaultProvider.listSecretNames",
 	"telemetryProvider.one",
 	"certificates.one",
-	"sso.one",
 	"server.one",
 	"server.withSSHKey",
 	"application.one",
@@ -84,7 +83,6 @@ export const SENSITIVE_QUERY_PATHS = new Set([
 	"environment.one",
 	"environment.byProjectId",
 	"backup.one",
-	"licenseKey.getEnterpriseSettings",
 	"project.one",
 	"docker.readContainerFile",
 	"docker.getConfig",
@@ -114,9 +112,6 @@ export const SENSITIVE_QUERY_PATHS = new Set([
 	"user.getUserByToken",
 	"user.getMonitoringStatus",
 	"organization.allInvitations",
-	"auditLog.all",
-	"auditLog.one",
-	"auditLog.export",
 	"cluster.addWorker",
 	"cluster.addManager",
 	"security.one",

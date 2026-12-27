@@ -48,8 +48,8 @@ import {
 	type AuditResourceType,
 	auditAccountEvent,
 	createAuditLog,
-} from "../services/proprietary/audit-log";
-import { resolveOrganizationDefaultRole } from "../services/proprietary/license-key";
+} from "../services/replacements/audit-log";
+import { resolveOrganizationDefaultRole } from "../services/replacements/license-key";
 import {
 	isSensitiveActionAllowed,
 	SENSITIVE_VERIFICATION_REQUIRED,

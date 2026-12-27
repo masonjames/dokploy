@@ -5,8 +5,8 @@ import {
 } from "@dokploy/server/lib/api-key-access";
 import { useFormContext } from "react-hook-form";
 import { z } from "zod";
-import { EnterpriseFeatureLocked } from "~/components/proprietary/enterprise-feature-gate";
-import { HandleCustomRole } from "~/components/proprietary/roles/manage-custom-roles";
+import { EnterpriseFeatureLocked } from "~/components/replacements/enterprise-feature-gate";
+import { HandleCustomRole } from "~/components/replacements/roles/manage-custom-roles";
 import {
 	FormControl,
 	FormDescription,

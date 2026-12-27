@@ -29,7 +29,7 @@ import {
 	checkPermission,
 	resolvePermissions,
 } from "@dokploy/server/services/permission";
-import { takeAuditSnapshot } from "@dokploy/server/services/proprietary/audit-changes";
+import { takeAuditSnapshot } from "@dokploy/server/services/replacements/audit-changes";
 import {
 	isSensitiveActionAllowed,
 	SENSITIVE_VERIFICATION_REQUIRED,

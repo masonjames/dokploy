@@ -1,7 +1,7 @@
 import type { IncomingMessage } from "node:http";
 import { db } from "@dokploy/server/db";
 import { requestNetworkFields } from "@dokploy/server/lib/audit-stream";
-import { createAuditLog } from "@dokploy/server/services/proprietary/audit-log";
+import { createAuditLog } from "@dokploy/server/services/replacements/audit-log";
 import { eq } from "drizzle-orm";
 import { applications, compose } from "@/server/db/schema";
 import type { DeploymentJob } from "@/server/queues/queue-types";
