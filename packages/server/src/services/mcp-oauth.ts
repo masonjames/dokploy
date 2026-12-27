@@ -186,6 +186,7 @@ export const resolveOAuthAccessToken = async (bearer: string) => {
 					hashOAuthToken(bearer.slice(MCP_ACCESS_TOKEN_PREFIX.length)),
 				),
 				gt(oauthAccessToken.expiresAt, new Date()),
+				isNull(oauthAccessToken.revoked),
 				isNull(user.deactivatedAt),
 			),
 		)

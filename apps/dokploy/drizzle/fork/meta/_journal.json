@@ -1,0 +1,13 @@
+{
+  "version": "5",
+  "dialect": "pg",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798407464455,
+      "tag": "0000_better_auth_1_7",
+      "breakpoints": true
+    }
+  ]
+}

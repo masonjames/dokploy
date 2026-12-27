@@ -2,8 +2,6 @@ import type { IncomingMessage } from "node:http";
 import { apiKey } from "@better-auth/api-key";
 import { oauthProvider } from "@better-auth/oauth-provider";
 import { passkey } from "@better-auth/passkey";
-import { scim } from "@better-auth/scim";
-import { sso } from "@better-auth/sso";
 import * as bcrypt from "bcrypt";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -49,7 +47,6 @@ import {
 	auditAccountEvent,
 	createAuditLog,
 } from "../services/replacements/audit-log";
-import { resolveOrganizationDefaultRole } from "../services/replacements/license-key";
 import {
 	isSensitiveActionAllowed,
 	SENSITIVE_VERIFICATION_REQUIRED,
@@ -162,8 +159,6 @@ const SENSITIVE_AUTH_PATHS = [
 	"/organization/update-role",
 	"/organization/delete-role",
 	"/api-key/delete",
-	"/sso/update-provider",
-	"/sso/delete-provider",
 	"/passkey/generate-register-options",
 	"/passkey/verify-registration",
 	"/passkey/delete-passkey",
@@ -184,7 +179,6 @@ const ALLOWED_ADMIN_PATHS = IS_CLOUD
 const SENSITIVE_AUTH_GET_PATHS = [
 	"/callback/",
 	"/oauth2/callback",
-	"/sso/callback",
 	"/verify-email",
 	"/admin/",
 	"/api-key/",
@@ -220,10 +214,8 @@ const prepareMcpOAuthRequest = async (ctx: AuthHookContext) => {
 		});
 	}
 
-	if (ctx.path === "/oauth2/token") {
-		// The plugin only knows a static audience list, so it must not see this.
-		delete ctx.body?.resource;
-	}
+	// Already checked above. The plugin would look for it in its own resource table.
+	delete requested?.resource;
 
 	if (ctx.path === "/oauth2/register" && ctx.body) {
 		ctx.body.scope = MCP_SCOPES.join(" ");
@@ -237,6 +229,8 @@ const prepareMcpOAuthRequest = async (ctx: AuthHookContext) => {
 			"/oauth2/authorize",
 		);
 	if (isBrowserAuthorize) {
+		// The plugin reads a POST from its body, which would skip the scope and consent set here.
+		if (ctx.request?.method !== "GET") throw new APIError("METHOD_NOT_ALLOWED");
 		ctx.query.scope = MCP_SCOPES.join(" ");
 		// Always ask, so the user can pick the organization each time.
 		if (ctx.query.prompt !== "none") ctx.query.prompt = "consent";
@@ -253,12 +247,6 @@ const SIGN_IN_GATED_AUTH_PATHS = [
 	"/organization/list-members",
 	"/organization/list-roles",
 	"/organization/get-role",
-	"/sso/register",
-	"/sso/update-provider",
-	"/sso/delete-provider",
-	"/sso/get-provider",
-	"/sso/request-domain-verification",
-	"/sso/verify-domain",
 ];
 
 // Changing second factors from a password-only session would let someone with just the password satisfy a passkey requirement.
@@ -289,34 +277,15 @@ const resolveAuthPathOrganizationIds = async (
 		return row ? [row.organizationId] : [];
 	}
 
-	if (ctx.path === "/sso/providers") {
-		return active ? [active] : [];
-	}
-
-	if (ctx.path.startsWith("/sso/") && ctx.path !== "/sso/register") {
-		const providerId = body.providerId ?? query.providerId;
-		if (typeof providerId !== "string") return [];
-		const provider = await db.query.ssoProvider.findFirst({
-			where: eq(schema.ssoProvider.providerId, providerId),
-			columns: { organizationId: true },
-		});
-		return provider?.organizationId ? [provider.organizationId] : [];
-	}
-
 	const target = body.organizationId ?? query.organizationId ?? active;
 	return typeof target === "string" && target ? [target] : [];
 };
 
 const enforceSignInRequirementOnAuthPath = async (ctx: AuthHookContext) => {
-	const isGated =
-		SIGN_IN_GATED_AUTH_PATHS.includes(ctx.path) ||
-		ctx.path === "/sso/providers";
-	const isUnlinkPassword =
-		ctx.path === "/unlink-account" &&
-		(ctx.body as { providerId?: string } | undefined)?.providerId ===
-			"credential";
+	const isGated = SIGN_IN_GATED_AUTH_PATHS.includes(ctx.path);
+	const isUnlink = ctx.path === "/unlink-account";
 	const isFactorChange = SIGN_IN_FACTOR_PATHS.includes(ctx.path);
-	if (!isGated && !isUnlinkPassword && !isFactorChange) return;
+	if (!isGated && !isUnlink && !isFactorChange) return;
 
 	const current = await getSessionFromCtx(ctx);
 	if (!current) return;
@@ -339,8 +308,19 @@ const enforceSignInRequirementOnAuthPath = async (ctx: AuthHookContext) => {
 		return;
 	}
 
-	if (isUnlinkPassword) {
+	if (isUnlink) {
 		if (current.user.twoFactorEnabled) return;
+		const accountId = (ctx.body as { accountId?: unknown } | undefined)
+			?.accountId;
+		if (typeof accountId !== "string") return;
+		const target = await db.query.account.findFirst({
+			where: and(
+				eq(schema.account.id, accountId),
+				eq(schema.account.userId, current.user.id),
+			),
+			columns: { providerId: true },
+		});
+		if (target?.providerId !== "credential") return;
 		const orgs = await getUserOrganizationsRequiring(
 			current.user.id,
 			"two_factor",
@@ -508,7 +488,6 @@ const createBetterAuth = () =>
 		}),
 		disabledPaths: [
 			...directApiKeyPaths,
-			"/sso/register",
 			"/organization/create",
 			"/organization/update",
 			"/organization/delete",
@@ -516,13 +495,10 @@ const createBetterAuth = () =>
 			"/organization/invite-member",
 			// Only check membership and return invitation ids, which are sign-up tokens.
 			"/organization/list-invitations",
+			"/organization/get-organization",
 			"/organization/get-full-organization",
 			"/api-key/create",
 			"/api-key/update",
-			"/scim/generate-token",
-			"/scim/list-provider-connections",
-			"/scim/get-provider-connection",
-			"/scim/delete-provider-connection",
 			"/admin/oauth2/create-client",
 			"/admin/oauth2/update-client",
 			"/oauth2/create-client",
@@ -532,6 +508,7 @@ const createBetterAuth = () =>
 			"/oauth2/get-clients",
 			"/oauth2/update-client",
 			"/oauth2/client/rotate-secret",
+			"/oauth2/client/rotate-keys",
 			"/oauth2/delete-client",
 			"/oauth2/get-consent",
 			"/oauth2/get-consents",
@@ -541,6 +518,7 @@ const createBetterAuth = () =>
 			"/oauth2/introspect",
 			"/oauth2/userinfo",
 			"/oauth2/end-session",
+			"/oauth2/end-session/confirm",
 			...(!IS_CLOUD
 				? [
 						"/verify-email",
@@ -756,9 +734,6 @@ const createBetterAuth = () =>
 			user: {
 				create: {
 					before: async (_user, context) => {
-						if (context?.path.includes("/scim")) {
-							return { data: { emailVerified: true } };
-						}
 						if (IS_CLOUD && (await isDisposableEmail(_user.email))) {
 							throw new APIError("BAD_REQUEST", {
 								message: DISPOSABLE_EMAIL_MESSAGE,
@@ -795,10 +770,6 @@ const createBetterAuth = () =>
 									});
 								}
 							} else {
-								const isSSORequest = context?.path.includes("/sso");
-								if (isSSORequest) {
-									return;
-								}
 								const isAdminPresent = await db.query.member.findFirst({
 									where: eq(schema.member.role, "owner"),
 								});
@@ -811,8 +782,6 @@ const createBetterAuth = () =>
 						}
 					},
 					after: async (user, context) => {
-						const isSSORequest = context?.path.includes("/sso");
-						const isSCIMRequest = context?.path.includes("/scim");
 						const isAdminPresent = await db.query.member.findFirst({
 							where: eq(schema.member.role, "owner"),
 						});
@@ -849,52 +818,6 @@ const createBetterAuth = () =>
 							}
 						}
 
-						if (isSCIMRequest) {
-							const membership = await db.query.member.findFirst({
-								where: eq(schema.member.userId, user.id),
-							});
-							if (membership) {
-								const defaultRole = await resolveOrganizationDefaultRole(
-									membership.organizationId,
-								);
-								if (defaultRole !== membership.role) {
-									await db
-										.update(schema.member)
-										.set({ role: defaultRole })
-										.where(eq(schema.member.id, membership.id));
-								}
-							}
-							return;
-						}
-
-						if (isSSORequest) {
-							const providerId = context?.params?.providerId;
-							if (!providerId) {
-								throw new APIError("BAD_REQUEST", {
-									message: "Provider ID is required",
-								});
-							}
-							const provider = await db.query.ssoProvider.findFirst({
-								where: eq(schema.ssoProvider.providerId, providerId),
-							});
-
-							if (!provider) {
-								throw new APIError("BAD_REQUEST", {
-									message: "Provider not found",
-								});
-							}
-							const defaultRole = provider.organizationId
-								? await resolveOrganizationDefaultRole(provider.organizationId)
-								: "member";
-							await db.insert(schema.member).values({
-								userId: user.id,
-								organizationId: provider?.organizationId || "",
-								role: defaultRole,
-								createdAt: new Date(),
-								isDefault: true,
-							});
-						}
-
 						if (IS_CLOUD || !isAdminPresent) {
 							const createdOrganization = await db.transaction(async (tx) => {
 								const organization = await tx
@@ -912,7 +835,7 @@ const createBetterAuth = () =>
 									organizationId: organization?.id || "",
 									role: "owner",
 									createdAt: new Date(),
-									isDefault: !isSSORequest,
+									isDefault: true,
 								});
 
 								return organization;
@@ -1081,11 +1004,6 @@ const createBetterAuth = () =>
 					// required: true,
 					input: false,
 				},
-				ownerId: {
-					type: "string",
-					// required: true,
-					input: false,
-				},
 				allowImpersonation: {
 					fieldName: "allowImpersonation",
 					type: "boolean",
@@ -1128,26 +1046,13 @@ const createBetterAuth = () =>
 				allowDynamicClientRegistration: true,
 				// MCP clients register themselves before any user is involved.
 				allowUnauthenticatedClientRegistration: true,
+				// Desktop clients register a localhost address without saying they are native.
+				clientRegistrationDefaultApplicationType: "infer",
 				postLogin: {
 					page: "/api/mcp-oauth/consent",
 					shouldRedirect: () => false,
 					consentReferenceId: ({ user, session }) =>
 						assertCanAuthorizeMcpClient(user, session),
-				},
-			}),
-			sso({ trustEmailVerified: true }),
-			scim({
-				beforeSCIMTokenGenerated: async ({ user }) => {
-					const dbUser = await db.query.user.findFirst({
-						where: eq(schema.user.id, user.id),
-						columns: { enableEnterpriseFeatures: true },
-					});
-
-					if (!dbUser?.enableEnterpriseFeatures) {
-						throw new APIError("FORBIDDEN", {
-							message: "SCIM provisioning requires an enterprise license",
-						});
-					}
 				},
 			}),
 			twoFactor(),
@@ -1163,6 +1068,13 @@ const createBetterAuth = () =>
 				dynamicAccessControl: {
 					enabled: true,
 					maximumRolesPerOrganization: 10,
+				},
+				schema: {
+					organization: {
+						additionalFields: {
+							ownerId: { type: "string", input: false, returned: false },
+						},
+					},
 				},
 				organizationHooks: {
 					beforeRemoveMember: async ({ member, organization }) => {
@@ -1197,11 +1109,6 @@ const { handler, api } = globalForAuth.betterAuthInstance;
 const _auth = {
 	handler,
 	createApiKey: api.createApiKey,
-	registerSSOProvider: api.registerSSOProvider,
-	updateSSOProvider: api.updateSSOProvider,
-	generateSCIMToken: api.generateSCIMToken,
-	listSCIMProviderConnections: api.listSCIMProviderConnections,
-	deleteSCIMProviderConnection: api.deleteSCIMProviderConnection,
 	verifyPassword: api.verifyPassword,
 	verifyTOTP: api.verifyTOTP,
 };
@@ -1399,6 +1306,7 @@ const resolveRequest = async (
 	}
 
 	let signInBlock: SignInBlock = null;
+	let ownerId = session.user.id;
 	if (session?.user) {
 		const member = await db.query.member.findFirst({
 			where: and(
@@ -1433,11 +1341,7 @@ const resolveRequest = async (
 			member?.user.isValidEnterpriseLicense || false;
 		session.session.activeOrganizationId = member?.organization.id || "";
 		if (member) {
-			session.user.ownerId = member.organization.ownerId;
-		} else {
-			session.user.ownerId = session.user.id;
-		}
-		if (member) {
+			ownerId = member.organization.ownerId;
 			signInBlock = await computeSignInBlock({
 				requirement: member.organization.signInRequirement,
 				organizationId: member.organization.id,
@@ -1448,5 +1352,9 @@ const resolveRequest = async (
 		}
 	}
 
-	return { ...session, session: { ...session.session, signInBlock } };
+	return {
+		...session,
+		session: { ...session.session, signInBlock },
+		user: { ...session.user, ownerId },
+	};
 };
