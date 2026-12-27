@@ -414,11 +414,15 @@ it.each([
 	},
 );
 
-it("refuses governed panel updates before Docker inspection or update checks", async () => {
-	mocks.assertDokployUpdateSupported.mockImplementationOnce(() => {
+it("refuses panel updates before Docker inspection or update checks", async () => {
+	mocks.assertDokployUpdateSupported.mockImplementation(() => {
 		throw new Error("Use the fork's release process");
 	});
 	await expect(caller.updateServer()).rejects.toThrow("fork's release process");
+	const download = await caller.pullUpdateImage();
+	await expect(download[Symbol.asyncIterator]().next()).rejects.toThrow(
+		"fork's release process",
+	);
 	expect(mocks.getDockerResourceType).not.toHaveBeenCalled();
 	expect(mocks.getUpdateData).not.toHaveBeenCalled();
 	expect(mocks.dispatchDokployUpdate).not.toHaveBeenCalled();
