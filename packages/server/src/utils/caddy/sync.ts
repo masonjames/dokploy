@@ -75,7 +75,7 @@ globalForCaddy.__dokployCaddySync ??= {
 
 const state = globalForCaddy.__dokployCaddySync;
 
-const queueKey = (serverId?: string | null) => serverId ?? "dokploy";
+const queueKey = (serverId?: string | null) => serverId || "dokploy";
 
 /**
  * How the last provider switch on a server went, for as long as this process
@@ -100,7 +100,9 @@ export const caddySyncError = (serverId?: string | null) =>
 
 /**
  * The image and state of a server's Caddy or Traefik container as Docker
- * reports them, or null when there is no such container.
+ * reports them, or null when there is no such container. Listed, not
+ * inspected, so that a Docker that cannot be asked fails instead of looking
+ * like no container.
  */
 export const webServerContainer = async (
 	provider: "caddy" | "traefik",
@@ -109,9 +111,10 @@ export const webServerContainer = async (
 	// Traefik may run as a Swarm service, which adds a suffix to the name.
 	const { stdout } = await runOn(
 		serverId,
-		`docker ps -a --filter 'name=^/dokploy-${provider}(\\.|$)' --format '{{.Image}} {{.State}}' 2>/dev/null | head -n 1; true`,
+		`docker ps -a --filter 'name=^dokploy-${provider}(\\.|$)' --format '{{.Image}} {{.State}}'`,
 	);
-	const [image, status] = stdout.trim().split(" ");
+	// Docker lists the newest first, and a service keeps its replaced ones.
+	const [image, status] = stdout.trim().split(/\s+/);
 	return image && status ? { image, status } : null;
 };
 

@@ -1,24 +1,22 @@
-> **This is a fork of [Dokploy](https://github.com/Dokploy/dokploy)**, maintained by Mason James on the `mj/prod-caddy` branch. It is not affiliated with, endorsed by or supported by Dokploy. Its main addition is Caddy as an optional web server, offered upstream in [Dokploy#5567](https://github.com/Dokploy/dokploy/pull/5567). What it changes, and how it is licensed, is in [FORK.md](FORK.md). For Dokploy itself, use the upstream project.
+# Dokploy + Caddy
 
-<div align="center">
-  <a href="https://dokploy.com">
-    <img src=".github/sponsors/logo.png" alt="Dokploy - Open Source Alternative to Vercel, Heroku and Netlify." width="100%"  />
-  </a>
-  </br>
-  </br>
-  <p>Join us on Discord for help, feedback, and discussions!</p>
-  <a href="https://discord.gg/2tBnJ3jDJc">
-    <img src="https://discordapp.com/api/guilds/1234073262418563112/widget.png?style=banner2" alt="Discord Shield"/>
-  </a>
-</div>
-<br />
+A fork of [Dokploy](https://github.com/Dokploy/dokploy), the self-hostable Platform as a Service, that adds [Caddy](https://caddyserver.com) as a web server beside Traefik. Each server runs one or the other, and you can switch from the server's page.
 
+Dokploy's maintainers do not plan to support more than one web server. Both projects are open source, so this fork exists to keep a current Dokploy and a current Caddy working together. It follows upstream releases, and Traefik servers behave as they do upstream.
 
-Dokploy is a free, self-hostable Platform as a Service (PaaS) that simplifies the deployment and management of applications, databases, and servers, for your team and for your AI agents.
+This fork is maintained by Mason James. It is not affiliated with, endorsed by or supported by Dokploy or Caddy. [FORK.md](FORK.md) lists everything it changes and how it is licensed.
+
+## Caddy in this fork
+
+- **Routes from your domains**: Dokploy renders the Caddyfile from the domains you set on applications and compose services, and reloads Caddy in the background.
+- **A Caddy page for every server**: see the running image and whether the live configuration is current, reload, and read the logs.
+- **Your own configuration**: add `.caddy` files for global options and extra sites. Caddy checks each change before it goes live, and a rejected change is rolled back.
+- **Request logs**: the Requests view reads Caddy's access log, with secrets redacted.
+- **Switching**: move a server from Traefik to Caddy, or back, from its page.
 
 ## ✨ Features
 
-Dokploy includes multiple features to make your life easier.
+Everything upstream Dokploy does, with the web server of your choice.
 
 - **Applications**: Deploy any type of application (Node.js, PHP, Python, Go, Ruby, etc.) using Nixpacks, Railpack, Heroku or Paketo Buildpacks, a Dockerfile, or as a static site.
 - **Git & Image Sources**: Deploy from GitHub, GitLab, Bitbucket, Gitea, any Git repository, a Docker image, or a drag-and-drop upload, with automatic deploys on push.
@@ -29,14 +27,14 @@ Dokploy includes multiple features to make your life easier.
 - **Docker Compose**: Native support for Docker Compose and Docker Swarm stacks to manage complex applications.
 - **Templates**: Deploy open-source templates (Plausible, Pocketbase, Calcom, etc.) with a single click +700 Templates.
 - **AI Assistant**: Describe what you want to run and get a ready-to-deploy setup, or let AI analyze your logs, using your own AI provider.
-- **Domains & HTTPS**: Route traffic with Traefik, with automatic Let's Encrypt certificates, custom certificates, redirects, basic auth, and middlewares.
+- **Domains & HTTPS**: Route traffic with Traefik or Caddy, chosen per server, with automatic Let's Encrypt certificates, custom certificates, redirects, and basic auth. Traefik adds its middlewares; Caddy takes your own `.caddy` files.
 - **DNS Providers**: Manage DNS records in Cloudflare, Route 53, OVH, Porkbun, and Infomaniak from the dashboard.
 - **Projects & Environments**: Organize services into projects with separate environments (production, staging, etc.), and duplicate, export, or import them.
 - **Environment Variables & Secrets**: Shared project and environment variables encrypted at rest, with secrets pulled from HashiCorp Vault, Infisical, AWS Secrets Manager, AWS Parameter Store, Doppler, Azure Key Vault, Scaleway, or Phase.
 - **Volumes, Ports & Networks**: Manage mounts, published ports, and custom Docker networks for every service.
 - **Patches**: Modify files in your repository at build time without touching the source.
 - **Schedules**: Run cron jobs inside your applications, compose services, or directly on your servers.
-- **Real-time Monitoring**: Monitor CPU, memory, storage, and network usage for every resource, plus Traefik request logs.
+- **Real-time Monitoring**: Monitor CPU, memory, storage, and network usage for every resource, plus Traefik or Caddy request logs.
 - **Logs & Metrics**: Ship container logs and host/container metrics to Grafana (Loki, Prometheus/Mimir), Datadog, New Relic, InfluxDB, VictoriaMetrics, Better Stack, Elasticsearch/OpenSearch, Splunk, or AWS CloudWatch, tagged by project/environment/application.
 - **Docker Management**: Manage containers, images, and volumes, browse their files, and open a web terminal into any container.
 - **Notifications**: Get notified about deployments, backups, and server events via Slack, Discord, Telegram, Email, Resend, Gotify, Ntfy, Pushover, Mattermost, Microsoft Teams, Lark, or a custom webhook.
@@ -52,31 +50,18 @@ Dokploy includes multiple features to make your life easier.
 
 ## 🚀 Getting Started
 
-To get started, run the following command on a VPS:
+The fork does not publish an image or an installer yet; that is tracked in [#58](https://github.com/masonjames/dokploy/issues/58). Until then it is built from this repository's `Dockerfile`. Upstream's install script installs upstream Dokploy, not this fork.
 
-Want to skip the installation process? [Try the Dokploy Cloud](https://app.dokploy.com).
+[docs.dokploy.com](https://docs.dokploy.com) describes everything the fork shares with upstream.
 
-```bash
-curl -sSL https://dokploy.com/install.sh | bash
-```
+## 💬 Support
 
-For detailed documentation, visit [docs.dokploy.com](https://docs.dokploy.com).
-
-
-[Github Sponsors](https://github.com/sponsors/Siumauricio)
-
-### Contributors 🤝
-
-<a href="https://github.com/dokploy/dokploy/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=dokploy/dokploy" alt="Contributors" />
-</a>
-
-## 📺 Video Tutorial
-
-<a href="https://youtu.be/mznYKPvhcfw">
-  <img src="https://dokploy.com/banner.png" alt="Watch the video" width="400"/>
-</a>
+Questions and bugs about this fork belong in [its issues](https://github.com/masonjames/dokploy/issues), not in Dokploy's Discord or issue tracker. To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## 🤝 Contributing
 
-Check out the [Contributing Guide](CONTRIBUTING.md) for more information.
+Pull requests go to the `mj/prod-caddy` branch. The [Contributing Guide](CONTRIBUTING.md) is upstream's, and its setup and conventions apply here. A change that does not depend on Caddy is usually better offered to [upstream Dokploy](https://github.com/Dokploy/dokploy), which this fork then picks up.
+
+## 🙏 Credits
+
+Dokploy is the work of [Mauricio Siu](https://github.com/Siumauricio) and its [contributors](https://github.com/Dokploy/dokploy/graphs/contributors). Caddy is the work of [Matt Holt](https://github.com/mholt) and its [contributors](https://github.com/caddyserver/caddy/graphs/contributors). If this fork is useful to you, consider sponsoring them.

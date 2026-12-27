@@ -33,8 +33,8 @@ export const NewCaddyFile = ({ root, taken, onCreate }: Props) => {
 	const [name, setName] = useState("");
 	const path = `${root}/${folder}/${name}.caddy`;
 	const error =
-		name && !/^[\w.-]+$/.test(name)
-			? "Use letters, digits, dots, dashes and underscores."
+		name && !/^\w[\w.-]*$/.test(name)
+			? "Use letters, digits, dots, dashes and underscores, and start with a letter or digit."
 			: taken.includes(path)
 				? "A file with this name already exists."
 				: undefined;

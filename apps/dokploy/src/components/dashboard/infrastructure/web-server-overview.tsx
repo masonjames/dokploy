@@ -44,13 +44,23 @@ interface Props {
 export const WebServerOverview = ({ serverId }: Props) => {
 	const webServer = useWebServerProvider(serverId);
 	const isCaddy = webServer?.provider === "caddy";
-	const { data: container, isPending } = api.settings.getCaddyStatus.useQuery(
-		{ serverId },
-		{ enabled: isCaddy },
-	);
+	const {
+		data: container,
+		isPending,
+		isError,
+	} = api.settings.getCaddyStatus.useQuery({ serverId }, { enabled: isCaddy });
 
 	if (!webServer) return null;
-	const { provider, syncError } = webServer;
+	const { lastSwitch, syncError } = webServer;
+	// A switch records its target before it is done. The control keeps showing
+	// where the switch started, so that its dialog stays open to report a
+	// failure.
+	const provider: Provider =
+		lastSwitch?.status === "running"
+			? lastSwitch.target === "caddy"
+				? "traefik"
+				: "caddy"
+			: webServer.provider;
 
 	return (
 		<>
@@ -105,15 +115,19 @@ export const WebServerOverview = ({ serverId }: Props) => {
 								</span>
 							) : (
 								<span className="text-sm text-muted-foreground">
-									{isPending ? "—" : "Not found"}
+									{isPending ? "—" : isError ? "Unavailable" : "Not found"}
 								</span>
 							)}
 						</Cell>
 						<Cell label="Configuration">
 							{syncError ? (
 								<StatusPill tone="error">Not loaded</StatusPill>
-							) : (
+							) : container?.status === "running" ? (
 								<StatusPill tone="success">Live</StatusPill>
+							) : (
+								<span className="text-sm text-muted-foreground">
+									{isPending ? "—" : "Not serving"}
+								</span>
 							)}
 						</Cell>
 					</>
