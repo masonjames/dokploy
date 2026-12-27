@@ -4,6 +4,7 @@ import {
 	assertServerAccess,
 	assertTraefikProvider,
 	CLEANUP_CRON_JOB,
+	caddyContainer,
 	caddyFilePath,
 	caddySwitch,
 	caddySyncError,
@@ -58,6 +59,7 @@ import {
 	readPorts,
 	readRequestLog,
 	reloadDockerResource,
+	removeCaddyFile,
 	removeShadowedLetsEncryptCertificates,
 	saveCaddyFile,
 	sendDockerCleanupNotifications,
@@ -264,6 +266,15 @@ export const settingsRouter = createTRPCRouter({
 				syncError:
 					provider === "caddy" ? caddySyncError(input?.serverId) : undefined,
 			};
+		}),
+	getCaddyStatus: adminProcedure
+		.input(apiServerSchema)
+		.query(async ({ input, ctx }) => {
+			await assertCanManageWebServer(
+				input?.serverId,
+				ctx.session.activeOrganizationId,
+			);
+			return caddyContainer(input?.serverId);
 		}),
 	checkWebServerSwitch: adminProcedure
 		.input(apiWebServerSwitch)
@@ -949,6 +960,24 @@ export const settingsRouter = createTRPCRouter({
 				action: "update",
 				resourceType: "settings",
 				resourceName: caddy ? "caddy-file" : "traefik-file",
+			});
+			return true;
+		}),
+
+	removeCaddyFile: protectedProcedure
+		.input(apiReadTraefikConfig)
+		.mutation(async ({ input, ctx }) => {
+			await assertServerAccess(ctx.session, input.serverId);
+			await checkPermission(ctx, { traefikFiles: ["write"] });
+			await assertCanManageWebServer(
+				input.serverId,
+				ctx.session.activeOrganizationId,
+			);
+			await removeCaddyFile(input.path, input.serverId);
+			await audit(ctx, {
+				action: "delete",
+				resourceType: "settings",
+				resourceName: "caddy-file",
 			});
 			return true;
 		}),

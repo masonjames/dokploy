@@ -34,11 +34,11 @@ import { Route as AppInfrastructureServerIdIndexRouteImport } from './routes/_ap
 import { Route as AppInfrastructureServerIdDockerRouteImport } from './routes/_app/infrastructure/$serverId/docker'
 import { Route as AppInfrastructureServerIdMonitoringRouteImport } from './routes/_app/infrastructure/$serverId/monitoring'
 import { Route as AppInfrastructureServerIdNetworksRouteImport } from './routes/_app/infrastructure/$serverId/networks'
+import { Route as AppInfrastructureServerIdProxyRouteImport } from './routes/_app/infrastructure/$serverId/proxy'
 import { Route as AppInfrastructureServerIdRequestsRouteImport } from './routes/_app/infrastructure/$serverId/requests'
 import { Route as AppInfrastructureServerIdSandboxesRouteImport } from './routes/_app/infrastructure/$serverId/sandboxes'
 import { Route as AppInfrastructureServerIdSchedulesRouteImport } from './routes/_app/infrastructure/$serverId/schedules'
 import { Route as AppInfrastructureServerIdSecurityRouteImport } from './routes/_app/infrastructure/$serverId/security'
-import { Route as AppInfrastructureServerIdTraefikRouteImport } from './routes/_app/infrastructure/$serverId/traefik'
 import { Route as AppSettingsUsersTabRouteImport } from './routes/_app/settings/users.$tab'
 import { Route as AppSettingsDnsDnsProviderIdIndexRouteImport } from './routes/_app/settings/dns/$dnsProviderId/index'
 import { Route as AppSettingsDnsDnsProviderIdZoneIdRouteImport } from './routes/_app/settings/dns/$dnsProviderId/$zoneId'
@@ -173,6 +173,12 @@ const AppInfrastructureServerIdNetworksRoute =
     path: '/networks',
     getParentRoute: () => AppInfrastructureServerIdRouteRoute,
   } as any)
+const AppInfrastructureServerIdProxyRoute =
+  AppInfrastructureServerIdProxyRouteImport.update({
+    id: '/proxy',
+    path: '/proxy',
+    getParentRoute: () => AppInfrastructureServerIdRouteRoute,
+  } as any)
 const AppInfrastructureServerIdRequestsRoute =
   AppInfrastructureServerIdRequestsRouteImport.update({
     id: '/requests',
@@ -195,12 +201,6 @@ const AppInfrastructureServerIdSecurityRoute =
   AppInfrastructureServerIdSecurityRouteImport.update({
     id: '/security',
     path: '/security',
-    getParentRoute: () => AppInfrastructureServerIdRouteRoute,
-  } as any)
-const AppInfrastructureServerIdTraefikRoute =
-  AppInfrastructureServerIdTraefikRouteImport.update({
-    id: '/traefik',
-    path: '/traefik',
     getParentRoute: () => AppInfrastructureServerIdRouteRoute,
   } as any)
 const AppSettingsUsersTabRoute = AppSettingsUsersTabRouteImport.update({
@@ -245,11 +245,11 @@ export interface FileRoutesByFullPath {
   '/infrastructure/$serverId/docker': typeof AppInfrastructureServerIdDockerRoute
   '/infrastructure/$serverId/monitoring': typeof AppInfrastructureServerIdMonitoringRoute
   '/infrastructure/$serverId/networks': typeof AppInfrastructureServerIdNetworksRoute
+  '/infrastructure/$serverId/proxy': typeof AppInfrastructureServerIdProxyRoute
   '/infrastructure/$serverId/requests': typeof AppInfrastructureServerIdRequestsRoute
   '/infrastructure/$serverId/sandboxes': typeof AppInfrastructureServerIdSandboxesRoute
   '/infrastructure/$serverId/schedules': typeof AppInfrastructureServerIdSchedulesRoute
   '/infrastructure/$serverId/security': typeof AppInfrastructureServerIdSecurityRoute
-  '/infrastructure/$serverId/traefik': typeof AppInfrastructureServerIdTraefikRoute
   '/settings/users/$tab': typeof AppSettingsUsersTabRoute
   '/infrastructure/$serverId/': typeof AppInfrastructureServerIdIndexRoute
   '/settings/dns/$dnsProviderId/$zoneId': typeof AppSettingsDnsDnsProviderIdZoneIdRoute
@@ -278,11 +278,11 @@ export interface FileRoutesByTo {
   '/infrastructure/$serverId/docker': typeof AppInfrastructureServerIdDockerRoute
   '/infrastructure/$serverId/monitoring': typeof AppInfrastructureServerIdMonitoringRoute
   '/infrastructure/$serverId/networks': typeof AppInfrastructureServerIdNetworksRoute
+  '/infrastructure/$serverId/proxy': typeof AppInfrastructureServerIdProxyRoute
   '/infrastructure/$serverId/requests': typeof AppInfrastructureServerIdRequestsRoute
   '/infrastructure/$serverId/sandboxes': typeof AppInfrastructureServerIdSandboxesRoute
   '/infrastructure/$serverId/schedules': typeof AppInfrastructureServerIdSchedulesRoute
   '/infrastructure/$serverId/security': typeof AppInfrastructureServerIdSecurityRoute
-  '/infrastructure/$serverId/traefik': typeof AppInfrastructureServerIdTraefikRoute
   '/settings/users/$tab': typeof AppSettingsUsersTabRoute
   '/infrastructure/$serverId': typeof AppInfrastructureServerIdIndexRoute
   '/settings/dns/$dnsProviderId/$zoneId': typeof AppSettingsDnsDnsProviderIdZoneIdRoute
@@ -314,11 +314,11 @@ export interface FileRoutesById {
   '/_app/infrastructure/$serverId/docker': typeof AppInfrastructureServerIdDockerRoute
   '/_app/infrastructure/$serverId/monitoring': typeof AppInfrastructureServerIdMonitoringRoute
   '/_app/infrastructure/$serverId/networks': typeof AppInfrastructureServerIdNetworksRoute
+  '/_app/infrastructure/$serverId/proxy': typeof AppInfrastructureServerIdProxyRoute
   '/_app/infrastructure/$serverId/requests': typeof AppInfrastructureServerIdRequestsRoute
   '/_app/infrastructure/$serverId/sandboxes': typeof AppInfrastructureServerIdSandboxesRoute
   '/_app/infrastructure/$serverId/schedules': typeof AppInfrastructureServerIdSchedulesRoute
   '/_app/infrastructure/$serverId/security': typeof AppInfrastructureServerIdSecurityRoute
-  '/_app/infrastructure/$serverId/traefik': typeof AppInfrastructureServerIdTraefikRoute
   '/_app/settings/users/$tab': typeof AppSettingsUsersTabRoute
   '/_app/infrastructure/$serverId/': typeof AppInfrastructureServerIdIndexRoute
   '/_app/settings/dns/$dnsProviderId/$zoneId': typeof AppSettingsDnsDnsProviderIdZoneIdRoute
@@ -350,11 +350,11 @@ export interface FileRouteTypes {
     | '/infrastructure/$serverId/docker'
     | '/infrastructure/$serverId/monitoring'
     | '/infrastructure/$serverId/networks'
+    | '/infrastructure/$serverId/proxy'
     | '/infrastructure/$serverId/requests'
     | '/infrastructure/$serverId/sandboxes'
     | '/infrastructure/$serverId/schedules'
     | '/infrastructure/$serverId/security'
-    | '/infrastructure/$serverId/traefik'
     | '/settings/users/$tab'
     | '/infrastructure/$serverId/'
     | '/settings/dns/$dnsProviderId/$zoneId'
@@ -383,11 +383,11 @@ export interface FileRouteTypes {
     | '/infrastructure/$serverId/docker'
     | '/infrastructure/$serverId/monitoring'
     | '/infrastructure/$serverId/networks'
+    | '/infrastructure/$serverId/proxy'
     | '/infrastructure/$serverId/requests'
     | '/infrastructure/$serverId/sandboxes'
     | '/infrastructure/$serverId/schedules'
     | '/infrastructure/$serverId/security'
-    | '/infrastructure/$serverId/traefik'
     | '/settings/users/$tab'
     | '/infrastructure/$serverId'
     | '/settings/dns/$dnsProviderId/$zoneId'
@@ -418,11 +418,11 @@ export interface FileRouteTypes {
     | '/_app/infrastructure/$serverId/docker'
     | '/_app/infrastructure/$serverId/monitoring'
     | '/_app/infrastructure/$serverId/networks'
+    | '/_app/infrastructure/$serverId/proxy'
     | '/_app/infrastructure/$serverId/requests'
     | '/_app/infrastructure/$serverId/sandboxes'
     | '/_app/infrastructure/$serverId/schedules'
     | '/_app/infrastructure/$serverId/security'
-    | '/_app/infrastructure/$serverId/traefik'
     | '/_app/settings/users/$tab'
     | '/_app/infrastructure/$serverId/'
     | '/_app/settings/dns/$dnsProviderId/$zoneId'
@@ -623,6 +623,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppInfrastructureServerIdNetworksRouteImport
       parentRoute: typeof AppInfrastructureServerIdRouteRoute
     }
+    '/_app/infrastructure/$serverId/proxy': {
+      id: '/_app/infrastructure/$serverId/proxy'
+      path: '/proxy'
+      fullPath: '/infrastructure/$serverId/proxy'
+      preLoaderRoute: typeof AppInfrastructureServerIdProxyRouteImport
+      parentRoute: typeof AppInfrastructureServerIdRouteRoute
+    }
     '/_app/infrastructure/$serverId/requests': {
       id: '/_app/infrastructure/$serverId/requests'
       path: '/requests'
@@ -649,13 +656,6 @@ declare module '@tanstack/react-router' {
       path: '/security'
       fullPath: '/infrastructure/$serverId/security'
       preLoaderRoute: typeof AppInfrastructureServerIdSecurityRouteImport
-      parentRoute: typeof AppInfrastructureServerIdRouteRoute
-    }
-    '/_app/infrastructure/$serverId/traefik': {
-      id: '/_app/infrastructure/$serverId/traefik'
-      path: '/traefik'
-      fullPath: '/infrastructure/$serverId/traefik'
-      preLoaderRoute: typeof AppInfrastructureServerIdTraefikRouteImport
       parentRoute: typeof AppInfrastructureServerIdRouteRoute
     }
     '/_app/settings/users/$tab': {
@@ -686,11 +686,11 @@ interface AppInfrastructureServerIdRouteRouteChildren {
   AppInfrastructureServerIdDockerRoute: typeof AppInfrastructureServerIdDockerRoute
   AppInfrastructureServerIdMonitoringRoute: typeof AppInfrastructureServerIdMonitoringRoute
   AppInfrastructureServerIdNetworksRoute: typeof AppInfrastructureServerIdNetworksRoute
+  AppInfrastructureServerIdProxyRoute: typeof AppInfrastructureServerIdProxyRoute
   AppInfrastructureServerIdRequestsRoute: typeof AppInfrastructureServerIdRequestsRoute
   AppInfrastructureServerIdSandboxesRoute: typeof AppInfrastructureServerIdSandboxesRoute
   AppInfrastructureServerIdSchedulesRoute: typeof AppInfrastructureServerIdSchedulesRoute
   AppInfrastructureServerIdSecurityRoute: typeof AppInfrastructureServerIdSecurityRoute
-  AppInfrastructureServerIdTraefikRoute: typeof AppInfrastructureServerIdTraefikRoute
   AppInfrastructureServerIdIndexRoute: typeof AppInfrastructureServerIdIndexRoute
 }
 
@@ -701,6 +701,7 @@ const AppInfrastructureServerIdRouteRouteChildren: AppInfrastructureServerIdRout
       AppInfrastructureServerIdMonitoringRoute,
     AppInfrastructureServerIdNetworksRoute:
       AppInfrastructureServerIdNetworksRoute,
+    AppInfrastructureServerIdProxyRoute: AppInfrastructureServerIdProxyRoute,
     AppInfrastructureServerIdRequestsRoute:
       AppInfrastructureServerIdRequestsRoute,
     AppInfrastructureServerIdSandboxesRoute:
@@ -709,8 +710,6 @@ const AppInfrastructureServerIdRouteRouteChildren: AppInfrastructureServerIdRout
       AppInfrastructureServerIdSchedulesRoute,
     AppInfrastructureServerIdSecurityRoute:
       AppInfrastructureServerIdSecurityRoute,
-    AppInfrastructureServerIdTraefikRoute:
-      AppInfrastructureServerIdTraefikRoute,
     AppInfrastructureServerIdIndexRoute: AppInfrastructureServerIdIndexRoute,
   }
 

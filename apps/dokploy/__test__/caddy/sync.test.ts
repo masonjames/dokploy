@@ -8,6 +8,8 @@ import {
 } from "@dokploy/server/services/web-server-settings";
 import {
 	assertCaddyAcceptsRedirect,
+	caddyContainer,
+	caddyError,
 	caddySyncError,
 	loadCaddyState,
 	parseCaddyLookup,
@@ -453,4 +455,29 @@ it("rejects unwritable redirects and validates base64 text with Caddy", async ()
 	await expect(
 		assertCaddyAcceptsRedirect(null, { ...redirect, regex: "(" }),
 	).rejects.toThrow("The regex is not valid: missing closing )");
+});
+
+it("reports the verdict Caddy logs as JSON when it prints no Error line", () => {
+	const stderr = [
+		'{"level":"info","msg":"using config from file"}',
+		'{"level":"error","msg":"adapting config using caddyfile: sites/x.caddy:2: unrecognized directive: nonsense"}',
+	].join("\n");
+	expect(
+		caddyError(new ExecError("failed", { command: "reload", stderr })).message,
+	).toBe(
+		"adapting config using caddyfile: sites/x.caddy:2: unrecognized directive: nonsense",
+	);
+});
+
+it("reads the Caddy container's image and state, or none", async () => {
+	vi.mocked(execAsync).mockResolvedValueOnce({
+		stdout: "caddy:2.11.9 running\n",
+		stderr: "",
+	});
+	expect(await caddyContainer()).toEqual({
+		image: "caddy:2.11.9",
+		status: "running",
+	});
+	vi.mocked(execAsync).mockResolvedValueOnce({ stdout: "", stderr: "" });
+	expect(await caddyContainer()).toBeNull();
 });

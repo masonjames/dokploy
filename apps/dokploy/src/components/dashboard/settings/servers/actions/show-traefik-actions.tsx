@@ -16,7 +16,6 @@ import { api } from "~/utils/api";
 import { EditTraefikEnv } from "../../web-server/edit-traefik-env";
 import { ManageTraefikPorts } from "../../web-server/manage-traefik-ports";
 import { ShowModalLogs } from "../../web-server/show-modal-logs";
-import { SwitchWebServer } from "../../web-server/switch-web-server";
 import { UpdateTraefikVersion } from "../../web-server/update-traefik-version";
 import { FixCertificateConflicts } from "./fix-certificate-conflicts";
 import { ShowCaddyActions } from "./show-caddy-actions";
@@ -35,14 +34,11 @@ export const ShowTraefikActions = ({ serverId }: Props) => {
 	return webServer?.provider === "caddy" ? (
 		<ShowCaddyActions serverId={serverId} />
 	) : (
-		<TraefikActions serverId={serverId} canSwitch={!!webServer} />
+		<TraefikActions serverId={serverId} />
 	);
 };
 
-const TraefikActions = ({
-	serverId,
-	canSwitch,
-}: Props & { canSwitch: boolean }) => {
+const TraefikActions = ({ serverId }: Props) => {
 	const { mutateAsync: reloadTraefik, isPending: reloadTraefikIsLoading } =
 		api.settings.reloadTraefik.useMutation();
 
@@ -198,16 +194,6 @@ const TraefikActions = ({
 						</DropdownMenuItem>
 					</ManageTraefikPorts>
 					<FixCertificateConflicts serverId={serverId} />
-					{canSwitch && (
-						<SwitchWebServer serverId={serverId} provider="traefik">
-							<DropdownMenuItem
-								onSelect={(e) => e.preventDefault()}
-								className="cursor-pointer"
-							>
-								<span>Switch to Caddy</span>
-							</DropdownMenuItem>
-						</SwitchWebServer>
-					)}
 					<UpdateTraefikVersion serverId={serverId}>
 						<DropdownMenuItem
 							onSelect={(e) => e.preventDefault()}
