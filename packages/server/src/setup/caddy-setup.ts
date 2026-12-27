@@ -8,6 +8,7 @@ import {
 	reconnectServicesToTraefik,
 } from "../services/settings";
 import {
+	getWebServerProvider,
 	setWebServerProvider,
 	type WebServerProvider,
 } from "../services/web-server-settings";
@@ -17,6 +18,7 @@ import {
 	SWITCH_MARKER,
 	switchToCaddyScript,
 	switchToTraefikScript,
+	updateCaddyScript,
 } from "../utils/caddy/cutover";
 import {
 	applyCaddy,
@@ -455,5 +457,44 @@ docker update --restart always ${CADDY_CONTAINER} && docker start ${CADDY_CONTAI
 				status: "failed",
 				message: failureMessage(error),
 			}),
+	);
+};
+
+/**
+ * Replaces a server's Caddy container with one from the image this Dokploy
+ * ships. It runs in the background and is recorded like a switch, for the
+ * same reason: on the Dokploy host the request comes through the container
+ * being replaced.
+ */
+export const updateCaddy = async (serverId: ServerId) => {
+	if ((await getWebServerProvider(serverId)) !== "caddy") {
+		throw new Error("This server runs Traefik.");
+	}
+	if (caddySwitch(serverId)?.status === "running") {
+		throw new Error("A switch or an update is already running on this server.");
+	}
+	const outcome = { target: "caddy", update: true } as const;
+	recordCaddySwitch(serverId, { ...outcome, status: "running", message: "" });
+	void withCaddyQueue(serverId, async () => {
+		const { stdout } = await runOn(
+			serverId,
+			updateCaddyScript(cutoverOptions(serverId)),
+		);
+		await applyCaddy(serverId, true);
+		return stdout.trim();
+	}).then(
+		(message) =>
+			recordCaddySwitch(serverId, { ...outcome, status: "done", message }),
+		(error) => {
+			// The new image's verdict on the configuration comes as a log line,
+			// before the script's own last word.
+			const verdict = caddyError(error).message;
+			const last = failureMessage(error).split("\n").pop() ?? "";
+			recordCaddySwitch(serverId, {
+				...outcome,
+				status: "failed",
+				message: verdict.includes(last) ? verdict : `${verdict}\n${last}`,
+			});
+		},
 	);
 };

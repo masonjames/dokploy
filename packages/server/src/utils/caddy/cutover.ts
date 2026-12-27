@@ -112,6 +112,30 @@ started() { [ "$(docker inspect -f '{{.State.Status}} {{.RestartCount}}' "$1" 2>
 # has none to give up.
 release() { ! docker inspect "$1" >/dev/null 2>&1 || docker update --restart no "$1" >/dev/null; }`;
 
+const RELOAD = `reload() { docker exec "$caddy" caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1; }`;
+
+const READY = `# A large config can take a while to load on a busy host, so the wait is
+# long, but a Caddy that has exited ends it at once.
+ready() {
+	tries=0
+	while [ "$tries" -lt 300 ]; do
+		started "$caddy" || return 1
+		reload && return 0
+		tries=$((tries + 1))
+		sleep 0.2
+	done
+	return 1
+}`;
+
+const createCaddy = (
+	name: string,
+	options: Pick<CutoverOptions, "publish">,
+) => `docker create --name "${name}" --network "$network" ${options.publish.map((port) => `-p ${quote([port])}`).join(" ")} \\
+	-v "$dir:/etc/caddy" -v "$dir/data:/data" -v "$dir/config:/config" \\
+	-v "$certificates:$certificates:ro" \\
+	"$image" caddy run --resume --config /etc/caddy/Caddyfile >/dev/null ||
+	fail "could not create the Caddy container"`;
+
 /**
  * The switch from Traefik to Caddy as one script. Plain POSIX sh, because
  * Dokploy runs commands through /bin/sh. Everything slow happens while
@@ -124,7 +148,7 @@ export const switchToCaddyScript = (
 image=${quote([options.image])} network=${quote([options.network])}
 dir=${quote([options.caddyPath])} certificates=${quote([options.certificatesPath])}
 ${HELPERS}
-reload() { docker exec "$caddy" caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1; }
+${RELOAD}
 
 ${STALE_MARKER}
 if running "$caddy" && ! running "$traefik"; then
@@ -153,11 +177,7 @@ cd "$dir/data" || exit 1
 ${UNPACK_CERTIFICATES}
 ) || fail "could not unpack the certificates"
 
-docker create --name "$caddy" --network "$network" ${options.publish.map((port) => `-p ${quote([port])}`).join(" ")} \\
-	-v "$dir:/etc/caddy" -v "$dir/data:/data" -v "$dir/config:/config" \\
-	-v "$certificates:$certificates:ro" \\
-	"$image" caddy run --resume --config /etc/caddy/Caddyfile >/dev/null ||
-	fail "could not create the Caddy container"
+${createCaddy("$caddy", options)}
 # Traefik is attached to every isolated compose network.
 for attached in $(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' "$traefik"); do
 	[ "$attached" = "$network" ] || docker network connect "$attached" "$caddy" >/dev/null ||
@@ -175,18 +195,7 @@ restore() {
 		echo "Caddy did not start and Traefik could not be restarted: run docker start $traefik" >&2
 	fi
 }
-# A large config can take a while to load on a busy host, so the wait is
-# long, but a Caddy that has exited ends it at once.
-ready() {
-	tries=0
-	while [ "$tries" -lt 300 ]; do
-		started "$caddy" || return 1
-		reload && return 0
-		tries=$((tries + 1))
-		sleep 0.2
-	done
-	return 1
-}
+${READY}
 trap 'restore; exit 1' HUP INT TERM
 # The restart policies change hands before the ports do: whatever cuts this
 # short, a reboot included, the Docker daemon brings back exactly one proxy.
@@ -252,6 +261,80 @@ if docker update --restart always "$traefik" >/dev/null &&
 	echo "Traefik is serving"
 else
 	docker logs --tail 20 "$traefik" >&2
+	restore
+	exit 1
+fi
+`;
+
+/**
+ * Replaces a serving Caddy with one from another image. The new image checks
+ * the live configuration and the new container is prepared while the old one
+ * still serves. The old container is kept until the new one has loaded the
+ * configuration, and comes back if it does not.
+ */
+export const updateCaddyScript = (
+	options: Omit<CutoverOptions, "traefik">,
+) => `caddy=${quote([options.caddy])} image=${quote([options.image])}
+network=${quote([options.network])} dir=${quote([options.caddyPath])}
+certificates=${quote([options.certificatesPath])}
+next="$caddy-next" previous="$caddy-previous" autosave="$dir/config/caddy/autosave.json"
+${HELPERS}
+${RELOAD}
+
+${STALE_MARKER}
+# A run that was killed between the two renames left the old container under
+# its other name.
+docker inspect "$caddy" >/dev/null 2>&1 || docker rename "$previous" "$caddy" >/dev/null 2>&1
+running "$caddy" || fail "Caddy is not running on this server, so there is nothing to update"
+if [ "$(docker inspect -f '{{.Config.Image}}' "$caddy")" = "$image" ]; then
+	echo "Caddy already runs $image"
+	exit 0
+fi
+trap 'rm -f "$dir/${SWITCH_MARKER}"' EXIT
+: > "$dir/${SWITCH_MARKER}"
+docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null ||
+	fail "could not pull $image"
+if ! verdict=$(docker run --rm --network none -v "$dir:/etc/caddy" -v "$certificates:$certificates:ro" "$image" caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile 2>&1); then
+	printf '%s\\n' "$verdict" | tail -n 5 >&2
+	fail "$image does not accept this server's configuration, so Caddy was left as it is"
+fi
+docker rm -f "$next" "$previous" >/dev/null 2>&1
+${createCaddy("$next", options)}
+for attached in $(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' "$caddy"); do
+	[ "$attached" = "$network" ] || docker network connect "$attached" "$next" >/dev/null ||
+		{ docker rm -f "$next" >/dev/null 2>&1; fail "could not connect the new Caddy to the network $attached"; }
+done
+
+restore() {
+	docker rm -f "$next" >/dev/null 2>&1
+	if docker inspect "$previous" >/dev/null 2>&1; then
+		docker logs --tail 20 "$caddy" >&2
+		docker rm -f "$caddy" >/dev/null 2>&1
+		docker rename "$previous" "$caddy" >/dev/null
+	fi
+	[ ! -e "$autosave.previous" ] || mv -f "$autosave.previous" "$autosave"
+	docker update --restart always "$caddy" >/dev/null
+	docker start "$caddy" >/dev/null
+	if running "$caddy"; then
+		echo "The new Caddy did not start, so the previous one is serving again" >&2
+	else
+		echo "The new Caddy did not start and the previous one could not be restarted: run docker start $caddy" >&2
+	fi
+}
+${READY}
+trap 'restore; exit 1' HUP INT TERM
+# As in the switch, the restart policy changes hands before the ports do. The
+# config the old Caddy saved is set aside, so that the new one loads the file
+# its image has just checked.
+if release "$caddy" && docker update --restart always "$next" >/dev/null &&
+	docker stop "$caddy" >/dev/null && docker rename "$caddy" "$previous" >/dev/null &&
+	docker rename "$next" "$caddy" >/dev/null &&
+	{ [ ! -e "$autosave" ] || mv -f "$autosave" "$autosave.previous"; } &&
+	docker start "$caddy" >/dev/null && ready; then
+	docker rm "$previous" >/dev/null 2>&1
+	rm -f "$autosave.previous"
+	echo "Caddy runs $image"
+else
 	restore
 	exit 1
 fi

@@ -1,3 +1,4 @@
+import { CADDY_IMAGE } from "@dokploy/server";
 import { paths } from "@dokploy/server/constants";
 import { db } from "@dokploy/server/db";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -5,6 +6,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 const getWebServerProvider = vi.hoisted(() => vi.fn());
 const removeCaddyFile = vi.hoisted(() => vi.fn());
 const caddyContainer = vi.hoisted(() => vi.fn());
+const updateCaddy = vi.hoisted(() => vi.fn());
 
 vi.mock("@dokploy/server", async (original) => ({
 	...(await original<typeof import("@dokploy/server")>()),
@@ -12,6 +14,7 @@ vi.mock("@dokploy/server", async (original) => ({
 	getWebServerProvider,
 	removeCaddyFile,
 	caddyContainer,
+	updateCaddy,
 }));
 vi.mock("@/server/api/utils/audit", () => ({ audit: vi.fn() }));
 
@@ -45,9 +48,13 @@ test("a member cannot delete a Caddy file or see the container", async () => {
 	await expect(as("member").getCaddyStatus({})).rejects.toMatchObject({
 		code: "UNAUTHORIZED",
 	});
+	await expect(as("member").updateCaddy({})).rejects.toMatchObject({
+		code: "UNAUTHORIZED",
+	});
 
 	expect(removeCaddyFile).not.toHaveBeenCalled();
 	expect(caddyContainer).not.toHaveBeenCalled();
+	expect(updateCaddy).not.toHaveBeenCalled();
 });
 
 test("an admin deletes a Caddy file and sees the container", async () => {
@@ -57,6 +64,7 @@ test("an admin deletes a Caddy file and sees the container", async () => {
 	expect(await as("admin").getCaddyStatus({})).toEqual({
 		image: "caddy:2",
 		status: "running",
+		expected: CADDY_IMAGE,
 	});
 
 	expect(removeCaddyFile).toHaveBeenCalledWith(FILE, undefined);

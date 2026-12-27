@@ -1,6 +1,10 @@
+import { useEffect, useRef } from "react";
+import { toast } from "sonner";
 import { SwitchWebServer } from "~/components/dashboard/settings/web-server/switch-web-server";
 import { AlertBlock } from "~/components/shared/alert-block";
+import { DialogAction } from "~/components/shared/dialog-action";
 import { StatusPill } from "~/components/shared/list-states";
+import { Button } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
 
@@ -18,7 +22,12 @@ export const useWebServerProvider = (serverId?: string, enabled = true) => {
 	const isAdmin = user?.role === "owner" || user?.role === "admin";
 	return api.settings.getWebServerProvider.useQuery(
 		{ serverId },
-		{ enabled: enabled && isCloud === false && isAdmin },
+		{
+			enabled: enabled && isCloud === false && isAdmin,
+			// A switch or an update ends in the background.
+			refetchInterval: ({ state }) =>
+				state.data?.lastSwitch?.status === "running" ? 2000 : false,
+		},
 	).data;
 };
 
@@ -50,13 +59,37 @@ export const WebServerOverview = ({ serverId }: Props) => {
 		isError,
 	} = api.settings.getCaddyStatus.useQuery({ serverId }, { enabled: isCaddy });
 
+	const utils = api.useUtils();
+	const wasUpdating = useRef(false);
+	const update = api.settings.updateCaddy.useMutation({
+		onSuccess: () => {
+			wasUpdating.current = true;
+			return utils.settings.getWebServerProvider.invalidate();
+		},
+		onError: (error) => toast.error(error.message),
+	});
+	const lastUpdate = webServer?.lastSwitch?.update
+		? webServer.lastSwitch
+		: undefined;
+	const updating = update.isPending || lastUpdate?.status === "running";
+	useEffect(() => {
+		if (lastUpdate?.status === "running") {
+			wasUpdating.current = true;
+			return;
+		}
+		if (!wasUpdating.current) return;
+		wasUpdating.current = false;
+		utils.settings.getCaddyStatus.invalidate({ serverId });
+		if (lastUpdate?.status === "done") toast.success(lastUpdate.message);
+	}, [lastUpdate, serverId, utils]);
+
 	if (!webServer) return null;
 	const { lastSwitch, syncError } = webServer;
 	// A switch records its target before it is done. The control keeps showing
 	// where the switch started, so that its dialog stays open to report a
 	// failure.
 	const provider: Provider =
-		lastSwitch?.status === "running"
+		lastSwitch?.status === "running" && !lastSwitch.update
 			? lastSwitch.target === "caddy"
 				? "traefik"
 				: "caddy"
@@ -112,6 +145,22 @@ export const WebServerOverview = ({ serverId }: Props) => {
 									>
 										{container.status}
 									</StatusPill>
+									{container.image !== container.expected &&
+										container.status === "running" && (
+											<DialogAction
+												title={`Update Caddy to ${container.expected}?`}
+												description={`${container.expected} checks this server's configuration first. Then it replaces ${container.image}, and sites on this server are unreachable for a few seconds. If the new Caddy does not start, the current one comes back.`}
+												onClick={() => update.mutate({ serverId })}
+											>
+												<Button
+													variant="outline"
+													size="xs"
+													isLoading={updating}
+												>
+													Update to {container.expected}
+												</Button>
+											</DialogAction>
+										)}
 								</span>
 							) : (
 								<span className="text-sm text-muted-foreground">
@@ -133,6 +182,14 @@ export const WebServerOverview = ({ serverId }: Props) => {
 					</>
 				)}
 			</div>
+			{lastUpdate?.status === "failed" && (
+				<AlertBlock type="error">
+					The update did not complete.
+					<pre className="pt-1 font-mono text-xs whitespace-pre-wrap">
+						{lastUpdate.message}
+					</pre>
+				</AlertBlock>
+			)}
 			{syncError && (
 				<AlertBlock type="error">
 					Caddy has not loaded the latest configuration. Changes saved since

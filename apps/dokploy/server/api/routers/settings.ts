@@ -3,6 +3,7 @@ import {
 	assertDokployUpdateSupported,
 	assertServerAccess,
 	assertTraefikProvider,
+	CADDY_IMAGE,
 	CLEANUP_CRON_JOB,
 	caddyContainer,
 	caddyFilePath,
@@ -70,6 +71,7 @@ import {
 	switchWebServer,
 	syncCaddy,
 	togglePanelPort,
+	updateCaddy,
 	updateLetsEncryptEmail,
 	updateServerById,
 	updateServerTraefik,
@@ -274,7 +276,24 @@ export const settingsRouter = createTRPCRouter({
 				input?.serverId,
 				ctx.session.activeOrganizationId,
 			);
-			return caddyContainer(input?.serverId);
+			const container = await caddyContainer(input?.serverId);
+			return container && { ...container, expected: CADDY_IMAGE };
+		}),
+	updateCaddy: adminProcedure
+		.input(apiServerSchema)
+		.mutation(async ({ input, ctx }) => {
+			await assertCanManageWebServer(
+				input?.serverId,
+				ctx.session.activeOrganizationId,
+			);
+			await updateCaddy(input?.serverId);
+			await audit(ctx, {
+				action: "update",
+				resourceType: "settings",
+				resourceId: input?.serverId,
+				resourceName: "caddy-image",
+			});
+			return true;
 		}),
 	checkWebServerSwitch: adminProcedure
 		.input(apiWebServerSwitch)

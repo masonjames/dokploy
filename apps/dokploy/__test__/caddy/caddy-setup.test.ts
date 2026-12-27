@@ -5,6 +5,7 @@ import { setWebServerProvider } from "@dokploy/server/services/web-server-settin
 import {
 	checkWebServerSwitch,
 	switchWebServer,
+	updateCaddy,
 } from "@dokploy/server/setup/caddy-setup";
 import {
 	getDefaultMiddlewares,
@@ -423,5 +424,45 @@ describe("the switch", () => {
 			serverId: SERVER,
 		});
 		expect(provider).toBe("traefik");
+	});
+});
+
+describe("the update", () => {
+	beforeEach(() => {
+		provider = "caddy";
+	});
+
+	it("is refused on Traefik and while a switch runs", async () => {
+		provider = "traefik";
+		await expect(updateCaddy(SERVER)).rejects.toThrow("runs Traefik");
+		provider = "caddy";
+		script = () => "Caddy runs caddy:2.11.9";
+		await updateCaddy(SERVER);
+		await expect(updateCaddy(SERVER)).rejects.toThrow("already running");
+		await expect(switchWebServer("traefik", SERVER, false)).rejects.toThrow(
+			"already running",
+		);
+		expect(await settled()).toEqual({
+			target: "caddy",
+			update: true,
+			status: "done",
+			message: "Caddy runs caddy:2.11.9",
+		});
+	});
+
+	it("reports the new image's verdict when it rejects the configuration", async () => {
+		script = () => {
+			throw new ExecError("failed", {
+				command: "script",
+				stderr:
+					'{"level":"info","msg":"using config from file"}\n{"level":"error","msg":"adapting config using caddyfile: unrecognized directive: x"}\ncaddy:2.11.9 does not accept this server\'s configuration, so Caddy was left as it is\n',
+			});
+		};
+		await updateCaddy(SERVER);
+		expect(await settled()).toMatchObject({
+			status: "failed",
+			message:
+				"adapting config using caddyfile: unrecognized directive: x\ncaddy:2.11.9 does not accept this server's configuration, so Caddy was left as it is",
+		});
 	});
 });

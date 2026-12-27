@@ -41,6 +41,9 @@ export const writeOn = async (
 
 interface WebServerSwitchOutcome {
 	target: "traefik" | "caddy";
+	// Caddy replaced by a Caddy from another image. It is recorded as a switch
+	// because everything that waits for a switch has to wait for it too.
+	update?: boolean;
 	status: "running" | "done" | "failed";
 	message: string;
 }

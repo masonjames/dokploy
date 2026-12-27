@@ -13,6 +13,7 @@ import {
 	certificateBundle,
 	switchToCaddyScript,
 	switchToTraefikScript,
+	updateCaddyScript,
 } from "@dokploy/server/utils/caddy/cutover";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { hasOpenSsl, issueCertificate } from "./certificate";
@@ -74,16 +75,19 @@ inspect)
 	case "$3" in
 	*RestartCount*) echo "$(get "$4" status) $(get "$4" count)" ;;
 	*Networks*) get "$4" networks ;;
+	*Config.Image*) get "$4" image ;;
 	*) get "$4" status ;;
 	esac ;;
 update) exists "$4" && [ ! -e "$STATE/locked-$4" ] && put "$4" restart "$3" ;;
 stop) exists "$2" && put "$2" status exited ;;
 start)
 	exists "$2" || exit 1
-	if [ -e "$STATE/crashes-$2" ]; then put "$2" status restarting; put "$2" count 1
+	if [ -e "$STATE/crashes-$2" ] || { [ -e "$STATE/crashes-new" ] && [ "$(get "$2" image)" = new ]; }; then put "$2" status restarting; put "$2" count 1
 	else put "$2" status running; put "$2" count 0; fi ;;
-rm) rm -f "$STATE/$3".* ;;
-create) put "$3" status created; put "$3" restart no; put "$3" networks "$5 " ;;
+rm) shift; for name; do [ "$name" = -f ] || rm -f "$STATE/$name".*; done ;;
+rename) for file in "$STATE/$2".*; do mv "$file" "$STATE/$3.\${file##*.}"; done ;;
+create) put "$3" status created; put "$3" restart no; put "$3" networks "$5 "; put "$3" image new ;;
+run) [ ! -e "$STATE/rejects" ] || { echo "Error: unrecognized directive"; exit 1; } ;;
 exec) [ "$(get "$2" status)" = running ] ;;
 network) put "$4" networks "$(get "$4" networks)$3 " ;;
 image) [ -e "$STATE/image" ] ;;
@@ -128,7 +132,9 @@ describe("the switch scripts", () => {
 					: "gone",
 			]),
 		);
-	const run = (script: typeof switchToCaddyScript) => {
+	const run = (
+		script: typeof switchToCaddyScript | typeof updateCaddyScript,
+	) => {
 		const options = {
 			image: "caddy:2.11.9",
 			caddy: CADDY,
@@ -256,5 +262,83 @@ describe("the switch scripts", () => {
 			[CADDY]: "gone",
 			[TRAEFIK]: "running always",
 		});
+	});
+
+	const NEW = "caddy:2.11.9";
+	const serving = () => `${read(`${CADDY}.image`)} ${containers()[CADDY]}`;
+	const leftovers = () =>
+		["next", "previous"].filter((name) =>
+			existsSync(join(state, `${CADDY}-${name}.status`)),
+		);
+	const oldCaddy = () => {
+		container(CADDY, "running", "always");
+		put(`${CADDY}.image`, "caddy:2.10.2");
+		mkdirSync(join(caddyPath, "config/caddy"), { recursive: true });
+		writeFileSync(join(caddyPath, "config/caddy/autosave.json"), "old");
+	};
+
+	it("update: replaces the container, keeps its networks, drops the saved config", () => {
+		oldCaddy();
+		expect(run(updateCaddyScript)).toEqual({
+			status: 0,
+			stdout: `Caddy runs ${NEW}`,
+			stderr: "",
+		});
+		expect(serving()).toBe("new running always");
+		expect(read(`${CADDY}.networks`)).toBe("dokploy-network isolated ");
+		expect(leftovers()).toEqual([]);
+		expect(existsSync(join(caddyPath, "config/caddy/autosave.json"))).toBe(
+			false,
+		);
+		expect(existsSync(join(caddyPath, "switching"))).toBe(false);
+	});
+
+	it("update: leaves Caddy alone when the new image rejects the configuration", () => {
+		oldCaddy();
+		put("rejects");
+		const { status, stderr } = run(updateCaddyScript);
+		expect(status).toBe(1);
+		expect(stderr).toBe(
+			`Error: unrecognized directive\n${NEW} does not accept this server's configuration, so Caddy was left as it is`,
+		);
+		expect(serving()).toBe("caddy:2.10.2 running always");
+		expect(leftovers()).toEqual([]);
+	});
+
+	it("update: puts the previous container and its saved config back when the new one exits", () => {
+		oldCaddy();
+		put("crashes-new");
+		const { status, stderr } = run(updateCaddyScript);
+		expect(status).toBe(1);
+		expect(stderr).toBe(
+			"The new Caddy did not start, so the previous one is serving again",
+		);
+		expect(serving()).toBe("caddy:2.10.2 running always");
+		expect(leftovers()).toEqual([]);
+		expect(
+			readFileSync(join(caddyPath, "config/caddy/autosave.json"), "utf8"),
+		).toBe("old");
+	});
+
+	it("update: does nothing to a Caddy that is current or not running", () => {
+		container(CADDY, "running", "always");
+		put(`${CADDY}.image`, NEW);
+		expect(run(updateCaddyScript).stdout).toBe(`Caddy already runs ${NEW}`);
+		container(CADDY, "exited", "no");
+		expect(run(updateCaddyScript).stderr).toContain("nothing to update");
+		expect(containers()[CADDY]).toBe("exited no");
+	});
+
+	it("update: finds the previous container after a run that was killed mid-swap", () => {
+		oldCaddy();
+		for (const file of ["status", "restart", "count", "networks", "image"]) {
+			writeFileSync(
+				join(state, `${CADDY}-previous.${file}`),
+				read(`${CADDY}.${file}`),
+			);
+			rmSync(join(state, `${CADDY}.${file}`));
+		}
+		expect(run(updateCaddyScript).stdout).toBe(`Caddy runs ${NEW}`);
+		expect(leftovers()).toEqual([]);
 	});
 });
