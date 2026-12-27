@@ -7,6 +7,7 @@ import {
 } from "@dokploy/server/db/schema";
 import { resolveServiceResources } from "@dokploy/server/services/resource-limit-profile";
 import { generatePassword } from "@dokploy/server/templates";
+import { startBackupSchedules } from "@dokploy/server/utils/backups/utils";
 import { buildMariadb } from "@dokploy/server/utils/databases/mariadb";
 import {
 	pullImageUnderBuildAdmission,
@@ -160,6 +161,7 @@ export const deployMariadb = async (
 				context.assertLockHeld();
 			},
 		);
+		await startBackupSchedules(mariadbId, "mariadb", onData);
 		for (const line of (await resolveServiceResources(mariadb, "mariadb"))
 			.adjustments) {
 			onData?.(line);
