@@ -839,13 +839,9 @@ export const settingsRouter = createTRPCRouter({
 			});
 			return true;
 		}),
-	getUpdateData: protectedProcedure.mutation(async () => {
-		if (IS_CLOUD || IS_DEMO) {
-			return DEFAULT_UPDATE_DATA;
-		}
-
-		return await getUpdateData(packageInfo.version);
-	}),
+	// Upstream's newest image is not an update for the fork, so none is
+	// announced. The update itself is refused below.
+	getUpdateData: protectedProcedure.mutation(() => DEFAULT_UPDATE_DATA),
 	pullUpdateImage: adminProcedure
 		.meta({
 			openapi: {

@@ -179,7 +179,7 @@ export const SETTINGS_SECTION_META: {
 		group: "Platform",
 		icon: Activity,
 		description:
-			"The Dokploy host itself: domain, Traefik, updates and cleanup.",
+			"The Dokploy host itself: domain, cleanup, MCP and backups.",
 		isEnabled: ({ permissions, isCloud }) =>
 			!!permissions?.organization.update && !isCloud,
 	},

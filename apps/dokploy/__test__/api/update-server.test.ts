@@ -91,6 +91,13 @@ const caller = settingsRouter.createCaller({
 	user: { id: "user-1", email: "user@example.com", role: "owner" },
 } as Parameters<typeof settingsRouter.createCaller>[0]);
 
+it("does not announce upstream's newest image as an update", async () => {
+	await expect(caller.getUpdateData()).resolves.toEqual({
+		latestVersion: null,
+		updateAvailable: false,
+	});
+});
+
 describe("settings.updateServer", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
