@@ -58,7 +58,7 @@ curl -fsSL https://raw.githubusercontent.com/masonjames/dokploy-caddy/mj/prod-ca
 bash install.sh
 ```
 
-[`install.sh`](install.sh) installs Docker if it is missing, PostgreSQL, Traefik, and the fork's image at the release it names by digest. Then open port 3000 and create the admin account straight away: whoever opens it first owns the server. To use Caddy instead of Traefik, switch on the server's page in the panel.
+[`install.sh`](install.sh) installs Docker if it is missing, PostgreSQL, Caddy, and the fork's image at the release it names by digest. Then open port 3000 and create the admin account straight away: whoever opens it first owns the server. To use Traefik instead of Caddy, switch on the server's page in the panel.
 
 **On a server that runs upstream Dokploy** v0.30.8 or later, up to the version below, back up the `dokploy` database first. Going back to upstream is not tested, so that backup is the way back. Then point the service at the image from `install.sh`:
 
