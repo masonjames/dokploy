@@ -182,7 +182,7 @@ export const WebServerOverview = ({ serverId }: Props) => {
 											}
 											onClick={() => update.mutate({ serverId })}
 										>
-											<Button variant="outline" size="xs" isLoading={updating}>
+											<Button variant="outline" size="sm" isLoading={updating}>
 												{container.image === container.expected
 													? "Finish the update"
 													: `Update to ${container.expected}`}

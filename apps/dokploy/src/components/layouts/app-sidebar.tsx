@@ -1,7 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import {
 	Boxes,
-	Building2,
 	ChevronRight,
 	CreditCard,
 	FolderKanban,
@@ -52,7 +51,6 @@ const SETTINGS_GROUP_ICONS: Record<
 	Security: ShieldCheck,
 	Platform: SlidersHorizontal,
 	Billing: CreditCard,
-	Enterprise: Building2,
 };
 
 const itemProps = (active: boolean, collapsed: boolean) => ({
