@@ -14,6 +14,8 @@ interface Branding {
 	footerText: string | null;
 	passwordResetGuide: string | null;
 	supportEmail: string | null;
+	docsUrl: string | null;
+	supportUrl: string | null;
 }
 
 export const getPublicWhitelabelingConfig =

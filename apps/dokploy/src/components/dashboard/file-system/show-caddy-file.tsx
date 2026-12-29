@@ -89,7 +89,7 @@ export const ShowCaddyFile = ({
 						<Button
 							type="button"
 							variant="ghost"
-							size="xs"
+							size="sm"
 							className="text-muted-foreground"
 							isLoading={remove.isPending}
 							disabled={busy}
@@ -101,7 +101,7 @@ export const ShowCaddyFile = ({
 				)}
 				{canWrite && (
 					<Button
-						size="xs"
+						size="sm"
 						isLoading={save.isPending}
 						disabled={isLoading || busy || !value.trim()}
 						onClick={() =>

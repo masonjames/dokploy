@@ -48,7 +48,7 @@ export const NewCaddyFile = ({ root, taken, onCreate }: Props) => {
 			}}
 		>
 			<DialogTrigger asChild>
-				<Button variant="outline" size="xs">
+				<Button variant="outline" size="sm">
 					<Plus className="size-3.5" />
 					New file
 				</Button>
