@@ -14,7 +14,7 @@ const providerRef = () => ({
 
 vi.mock("@dokploy/server/db", () => ({ db: {} }));
 
-vi.mock("@dokploy/server/services/proprietary/license-key", () => ({
+vi.mock("@dokploy/server/services/replacements/license-key", () => ({
 	hasValidLicense: vi.fn(async () => state.licensed),
 }));
 

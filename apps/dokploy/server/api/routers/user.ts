@@ -49,8 +49,8 @@ import {
 	hasPermission,
 	resolvePermissions,
 } from "@dokploy/server/services/permission";
-import { auditAccountEvent } from "@dokploy/server/services/proprietary/audit-log";
-import { hasValidLicense } from "@dokploy/server/services/proprietary/license-key";
+import { auditAccountEvent } from "@dokploy/server/services/replacements/audit-log";
+import { hasValidLicense } from "@dokploy/server/services/replacements/license-key";
 import {
 	isSensitiveActionAllowed,
 	SENSITIVE_VERIFICATION_REQUIRED,

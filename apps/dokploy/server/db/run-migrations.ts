@@ -19,6 +19,11 @@ export const runRuntimeMigrations = async ({
 	try {
 		const db = drizzle(sql);
 		await migrate(db, { migrationsFolder });
+		// Kept apart from Dokploy's own migrations, so theirs never collide with ours on a merge.
+		await migrate(db, {
+			migrationsFolder: `${migrationsFolder}/fork`,
+			migrationsTable: "__drizzle_migrations_fork",
+		});
 		logger.log("Migration complete");
 	} catch (error) {
 		logger.error("Migration failed", error);

@@ -16,9 +16,9 @@ import {
 	AuthError,
 	OnboardingLayout,
 } from "~/components/layouts/onboarding-layout";
-import { SignInWithGithub } from "~/components/proprietary/auth/sign-in-with-github";
-import { SignInWithGoogle } from "~/components/proprietary/auth/sign-in-with-google";
-import { SignInWithSSO } from "~/components/proprietary/sso/sign-in-with-sso";
+import { SignInWithGithub } from "~/components/replacements/auth/sign-in-with-github";
+import { SignInWithGoogle } from "~/components/replacements/auth/sign-in-with-google";
+import { SignInWithSSO } from "~/components/replacements/sso/sign-in-with-sso";
 import { Button } from "~/components/ui/button";
 import {
 	Dialog,
@@ -514,7 +514,7 @@ function Home() {
 							<button
 								type="button"
 								onClick={() => setIsBackupCodeModalOpen(true)}
-								className="self-start text-[13px] text-muted-foreground hover:text-foreground"
+								className="self-start text-[14px] text-muted-foreground hover:text-foreground"
 							>
 								Use a backup code instead
 							</button>
@@ -532,7 +532,7 @@ function Home() {
 								setIsTwoFactor(false);
 								setTwoFactorCode("");
 							}}
-							className="self-center text-[13px] text-muted-foreground hover:text-foreground"
+							className="self-center text-[14px] text-muted-foreground hover:text-foreground"
 						>
 							Use a different account
 						</button>

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
-import { EnterpriseFeatureLocked } from "~/components/proprietary/enterprise-feature-gate";
+import { EnterpriseFeatureLocked } from "~/components/replacements/enterprise-feature-gate";
 import { BillingLink } from "~/components/shared/alert-block";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";

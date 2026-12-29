@@ -180,11 +180,9 @@ export const Enable2FA = ({
 				throw new Error(error?.message || "Error enabling 2FA");
 			}
 
-			if (enableData.backupCodes) {
+			if (enableData.method === "totp") {
 				setBackupCodes(enableData.backupCodes);
-			}
 
-			if (enableData.totpURI) {
 				const qrCodeUrl = await QRCode.toDataURL(enableData.totpURI);
 
 				setData({
@@ -263,7 +261,7 @@ export const Enable2FA = ({
 		<Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
 			<DialogTrigger asChild>
 				{children ?? (
-					<Button variant="outline" size="xs">
+					<Button variant="outline" size="sm">
 						Enable 2FA
 					</Button>
 				)}
@@ -384,7 +382,7 @@ export const Enable2FA = ({
 											<Button
 												type="button"
 												variant="outline"
-												size="xs"
+												size="sm"
 												onClick={handleCopyBackupCodes}
 											>
 												Copy
@@ -392,7 +390,7 @@ export const Enable2FA = ({
 											<Button
 												type="button"
 												variant="outline"
-												size="xs"
+												size="sm"
 												onClick={handleDownloadBackupCodes}
 											>
 												Download
@@ -453,7 +451,7 @@ function TwoFactorStep({
 }) {
 	return (
 		<li className="flex gap-3">
-			<span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-border text-[11px] text-muted-foreground">
+			<span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-border text-[12px] text-muted-foreground">
 				{n}
 			</span>
 			<div className="flex min-w-0 flex-1 flex-col gap-2.5">

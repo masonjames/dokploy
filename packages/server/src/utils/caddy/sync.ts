@@ -41,6 +41,9 @@ export const writeOn = async (
 
 interface WebServerSwitchOutcome {
 	target: "traefik" | "caddy";
+	// Caddy replaced by a Caddy from another image. It is recorded as a switch
+	// because everything that waits for a switch has to wait for it too.
+	update?: boolean;
 	status: "running" | "done" | "failed";
 	message: string;
 }
@@ -75,7 +78,7 @@ globalForCaddy.__dokployCaddySync ??= {
 
 const state = globalForCaddy.__dokployCaddySync;
 
-const queueKey = (serverId?: string | null) => serverId ?? "dokploy";
+const queueKey = (serverId?: string | null) => serverId || "dokploy";
 
 /**
  * How the last provider switch on a server went, for as long as this process
@@ -97,6 +100,55 @@ export const recordCaddySwitch = (
  */
 export const caddySyncError = (serverId?: string | null) =>
 	state.failed.get(queueKey(serverId));
+
+/**
+ * The image and state of a server's Caddy or Traefik container as Docker
+ * reports them, or null when there is no such container. Listed, not
+ * inspected, so that a Docker that cannot be asked fails instead of looking
+ * like no container.
+ */
+export const webServerContainer = async (
+	provider: "caddy" | "traefik",
+	serverId?: string | null,
+) => {
+	// Traefik may run as a Swarm service, which adds a suffix to the name.
+	const { stdout } = await runOn(
+		serverId,
+		`docker ps -a --filter 'name=^dokploy-${provider}(\\.|$)' --format '{{.Image}} {{.State}}'`,
+	);
+	// Docker lists the newest first, and a service keeps its replaced ones.
+	const [image, status] = stdout.trim().split(/\s+/);
+	return image && status ? { image, status } : null;
+};
+
+/**
+ * A server's Caddy container. `unfinished` says that an update left a second
+ * container behind, which the next update run settles.
+ */
+export const caddyContainer = async (serverId?: string | null) => {
+	const { stdout } = await runOn(
+		serverId,
+		`docker ps -a --filter 'name=^${CADDY_CONTAINER}(-next|-previous)?$' --format '{{.Names}} {{.Image}} {{.State}}'`,
+	);
+	const found = new Map(
+		stdout
+			.trim()
+			.split("\n")
+			.map((line) => line.split(" "))
+			.map(([name, image, status]) => [name, { image, status }]),
+	);
+	const { image, status } =
+		found.get(CADDY_CONTAINER) ??
+		found.get(`${CADDY_CONTAINER}-previous`) ??
+		{};
+	return image && status
+		? {
+				image,
+				status,
+				unfinished: found.size > 1 || !found.has(CADDY_CONTAINER),
+			}
+		: null;
+};
 
 /**
  * Runs tasks for one server one at a time. The provider switch goes through
@@ -407,15 +459,25 @@ export const loadCaddyState = async (
 	};
 };
 
-// Caddy prints log lines around its verdict. The admin should see the verdict,
-// not the command.
+// Caddy prints log lines around its verdict, as text or as JSON depending on
+// the command. The admin should see the verdict, not the command.
 export const caddyError = (error: unknown) => {
 	if (!(error instanceof ExecError)) {
 		return error instanceof Error ? error : new Error(String(error));
 	}
 	const output = [error.stderr, error.stdout].filter(Boolean).join("\n").trim();
+	const lines = output.split("\n");
+	const logged = lines.flatMap((line) => {
+		try {
+			const { level, msg } = JSON.parse(line);
+			return level === "error" && typeof msg === "string" ? [msg] : [];
+		} catch {
+			return [];
+		}
+	});
 	return new Error(
-		output.split("\n").find((line) => line.startsWith("Error:")) ||
+		lines.find((line) => line.startsWith("Error:")) ||
+			logged.at(-1) ||
 			output ||
 			error.message,
 	);

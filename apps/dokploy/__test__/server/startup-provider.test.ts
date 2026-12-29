@@ -7,7 +7,6 @@ const mocks = vi.hoisted(() => ({
 	initSchedules: vi.fn(),
 	initCancelDeployments: vi.fn(),
 	initVolumeBackupsCronJobs: vi.fn(),
-	initEnterpriseBackupCronJobs: vi.fn(),
 	startDeploymentWorker: vi.fn(),
 }));
 vi.mock("@dokploy/server", () => ({
@@ -89,7 +88,6 @@ it.each(["unknown", "caddy", "traefik"])(
 			mocks.initSchedules,
 			mocks.initCancelDeployments,
 			mocks.initVolumeBackupsCronJobs,
-			mocks.initEnterpriseBackupCronJobs,
 		])
 			expect(init).toHaveBeenCalledOnce();
 	},

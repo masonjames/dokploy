@@ -1,22 +1,12 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { ShowTraefikSystem } from "~/components/dashboard/file-system/show-traefik-system";
-import {
-	guardSection,
-	toServerId,
-} from "~/components/dashboard/infrastructure/sections";
-import { ServerConnectionGate } from "~/components/dashboard/infrastructure/server-connection-gate";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
+// The page's address in upstream Dokploy, kept for bookmarks.
 export const Route = createFileRoute("/_app/infrastructure/$serverId/traefik")({
-	beforeLoad: ({ context, params }) =>
-		guardSection(context.trpc, params.serverId, "traefik"),
-	component: Page,
+	beforeLoad: ({ params }) => {
+		throw redirect({
+			to: "/infrastructure/$serverId/proxy",
+			params,
+			replace: true,
+		});
+	},
 });
-
-function Page() {
-	const serverId = toServerId(Route.useParams().serverId);
-	return (
-		<ServerConnectionGate serverId={serverId}>
-			<ShowTraefikSystem serverId={serverId} />
-		</ServerConnectionGate>
-	);
-}

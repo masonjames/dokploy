@@ -17,7 +17,6 @@ import {
 	initAgentMetricsJob,
 	initCancelDeployments,
 	initCronJobs,
-	initEnterpriseBackupCronJobs,
 	initializeNetwork,
 	initSchedules,
 	initVolumeBackupsCronJobs,
@@ -419,7 +418,6 @@ const main = async () => {
 		await initVolumeBackupsCronJobs();
 		await sendDokployRestartNotifications();
 	}
-	await initEnterpriseBackupCronJobs();
 	initAgentMetricsJob();
 	if (IS_CLOUD) {
 		initOnboardingEmailJobs();

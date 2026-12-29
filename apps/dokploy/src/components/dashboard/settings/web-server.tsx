@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import copy from "copy-to-clipboard";
 import { CopyIcon, ServerIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -10,7 +11,6 @@ import {
 } from "~/components/ui/card";
 import { api } from "~/utils/api";
 import { ToggleDockerCleanup } from "./servers/actions/toggle-docker-cleanup";
-import { UpdateServer } from "./web-server/update-server";
 
 export const WebServer = () => {
 	const { data: webServerSettings } =
@@ -27,7 +27,7 @@ export const WebServer = () => {
 							<ServerIcon className="size-6 text-muted-foreground self-center" />
 							Maintenance
 						</CardTitle>
-						<CardDescription>Version, IP, cleanup and updates.</CardDescription>
+						<CardDescription>Version, IP and cleanup.</CardDescription>
 					</CardHeader>
 					<CardContent className="px-3 sm:px-6 space-y-4 py-6 border-t">
 						<div className="grid overflow-hidden rounded-lg border sm:grid-cols-3">
@@ -61,9 +61,27 @@ export const WebServer = () => {
 								<ToggleDockerCleanup label="Daily" />
 							</div>
 						</div>
-						<div className="flex justify-end">
-							<UpdateServer />
-						</div>
+						<p className="text-sm text-muted-foreground">
+							This server runs the{" "}
+							<a
+								href="https://github.com/masonjames/dokploy-caddy"
+								target="_blank"
+								rel="noopener"
+								className="text-foreground underline underline-offset-3"
+							>
+								Dokploy + Caddy fork
+							</a>
+							. It is updated through the fork's releases, not from this panel,
+							because an update from here would install upstream Dokploy.
+							Traefik and Caddy are set up per server under{" "}
+							<Link
+								to="/infrastructure"
+								className="text-foreground underline underline-offset-3"
+							>
+								Infrastructure
+							</Link>
+							.
+						</p>
 					</CardContent>
 				</div>
 			</Card>

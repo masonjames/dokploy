@@ -13,8 +13,8 @@ const TRUSTED_PROVIDERS = ["google", "github"] as const;
 type SocialProvider = (typeof TRUSTED_PROVIDERS)[number];
 
 type AccountItem = {
+	id: string;
 	providerId: string;
-	accountId?: string;
 };
 
 function providerLabel(providerId: string): string {
@@ -27,9 +27,7 @@ export function LinkingAccount() {
 	const [linkingProvider, setLinkingProvider] = useState<SocialProvider | null>(
 		null,
 	);
-	const [unlinkingProviderId, setUnlinkingProviderId] = useState<string | null>(
-		null,
-	);
+	const [unlinkingId, setUnlinkingId] = useState<string | null>(null);
 
 	const fetchAccounts = useCallback(async () => {
 		setAccountsLoading(true);
@@ -80,14 +78,11 @@ export function LinkingAccount() {
 		}
 	};
 
-	const handleUnlink = async (providerId: string, accountId?: string) => {
-		setUnlinkingProviderId(providerId);
+	const handleUnlink = async (accountId: string) => {
+		setUnlinkingId(accountId);
 		try {
 			const { error } = await withSensitiveVerification(() =>
-				authClient.unlinkAccount({
-					providerId,
-					...(accountId && { accountId }),
-				}),
+				authClient.unlinkAccount({ accountId }),
 			);
 			if (error) {
 				toast.error(error.message ?? "Failed to unlink account");
@@ -101,7 +96,7 @@ export function LinkingAccount() {
 				err instanceof Error ? { description: err.message } : undefined,
 			);
 		} finally {
-			setUnlinkingProviderId(null);
+			setUnlinkingId(null);
 		}
 	};
 
@@ -117,7 +112,7 @@ export function LinkingAccount() {
 			) : (
 				socialAccounts.map((acc) => (
 					<div
-						key={acc.accountId ?? acc.providerId}
+						key={acc.id}
 						className="flex items-center justify-between gap-4 px-4 py-3"
 					>
 						<span className="text-sm font-medium">
@@ -126,10 +121,10 @@ export function LinkingAccount() {
 						{canUnlink && (
 							<Button
 								variant="ghost"
-								size="xs"
+								size="sm"
 								className="text-muted-foreground hover:text-destructive"
-								onClick={() => handleUnlink(acc.providerId, acc.accountId)}
-								isLoading={unlinkingProviderId === acc.providerId}
+								onClick={() => handleUnlink(acc.id)}
+								isLoading={unlinkingId === acc.id}
 							>
 								<Unlink className="size-3.5" />
 								Unlink
@@ -149,7 +144,7 @@ export function LinkingAccount() {
 						<Button
 							variant="outline"
 							type="button"
-							size="xs"
+							size="sm"
 							onClick={() => handleLinkSocial("google")}
 							disabled={!!linkingProvider}
 							isLoading={linkingProvider === "google"}
@@ -183,7 +178,7 @@ export function LinkingAccount() {
 						<Button
 							variant="outline"
 							type="button"
-							size="xs"
+							size="sm"
 							onClick={() => handleLinkSocial("github")}
 							disabled={!!linkingProvider}
 							isLoading={linkingProvider === "github"}

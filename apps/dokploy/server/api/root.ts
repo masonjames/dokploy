@@ -38,18 +38,15 @@ import { postgresRouter } from "./routers/postgres";
 import { previewDeploymentRouter } from "./routers/preview-deployment";
 import { projectRouter } from "./routers/project";
 import { projectExportImportRouter } from "./routers/project-export-import";
-import { auditLogRouter } from "./routers/proprietary/audit-log";
-import { cloudServerRouter } from "./routers/proprietary/cloud-server";
-import { customRoleRouter } from "./routers/proprietary/custom-role";
-import { forwardAuthRouter } from "./routers/proprietary/forward-auth";
-import { licenseKeyRouter } from "./routers/proprietary/license-key";
-import { resourceLimitProfileRouter } from "./routers/proprietary/resource-limit-profile";
-import { scimRouter } from "./routers/proprietary/scim";
-import { ssoRouter } from "./routers/proprietary/sso";
-import { whitelabelingRouter } from "./routers/proprietary/whitelabeling";
 import { redirectsRouter } from "./routers/redirects";
 import { redisRouter } from "./routers/redis";
 import { registryRouter } from "./routers/registry";
+import { cloudServerRouter } from "./routers/replacements/cloud-server";
+import { customRoleRouter } from "./routers/replacements/custom-role";
+import { forwardAuthRouter } from "./routers/replacements/forward-auth";
+import { licenseKeyRouter } from "./routers/replacements/license-key";
+import { ssoRouter } from "./routers/replacements/sso";
+import { whitelabelingRouter } from "./routers/replacements/whitelabeling";
 import { rollbackRouter } from "./routers/rollbacks";
 import { sandboxRouter } from "./routers/sandbox";
 import { scheduleRouter } from "./routers/schedule";
@@ -125,12 +122,9 @@ export const appRouter = createTRPCRouter({
 	sensitiveAction: sensitiveActionRouter,
 	licenseKey: licenseKeyRouter,
 	sso: ssoRouter,
-	scim: scimRouter,
 	forwardAuth: forwardAuthRouter,
 	whitelabeling: whitelabelingRouter,
-	resourceLimitProfile: resourceLimitProfileRouter,
 	customRole: customRoleRouter,
-	auditLog: auditLogRouter,
 	schedule: scheduleRouter,
 	rollback: rollbackRouter,
 	volumeBackups: volumeBackupsRouter,

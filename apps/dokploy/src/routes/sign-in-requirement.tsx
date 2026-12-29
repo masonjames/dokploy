@@ -1,5 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { Fingerprint, KeyRound, LogIn } from "lucide-react";
+import { Fingerprint, KeyRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Enable2FA } from "~/components/dashboard/settings/profile/enable-2fa";
@@ -10,10 +10,7 @@ import {
 import { Button } from "~/components/ui/button";
 import { authClient } from "~/lib/auth-client";
 import { clearPricingSelection } from "~/lib/pricing-selection";
-import {
-	saveReauthContext,
-	withSensitiveVerification,
-} from "~/lib/sensitive-action";
+import { withSensitiveVerification } from "~/lib/sensitive-action";
 import { api } from "~/utils/api";
 
 export const Route = createFileRoute("/sign-in-requirement")({
@@ -136,24 +133,6 @@ function SignInRequirement() {
 		await returnToBlockedOrganization();
 	};
 
-	const signInWithSSO = async (providerId: string) => {
-		setIsBusy(true);
-		saveReauthContext({
-			organizationId: blockedOrganization.id,
-			userId: status.userId,
-		});
-		const { data, error } = await authClient.signIn.sso({
-			providerId,
-			callbackURL: DASHBOARD_PATH,
-		});
-		if (error || !data?.url) {
-			toast.error(error?.message || "Failed to start SSO sign-in");
-			setIsBusy(false);
-			return;
-		}
-		window.location.href = data.url;
-	};
-
 	const signOut = async () => {
 		clearPricingSelection();
 		await authClient.signOut();
@@ -169,7 +148,7 @@ function SignInRequirement() {
 			}
 			description={
 				isPasskey
-					? `${blockedOrganization.name} only accepts sessions started with a passkey or with its SSO.`
+					? `${blockedOrganization.name} only accepts sessions started with a passkey.`
 					: `${blockedOrganization.name} requires two-factor authentication. Set it up to continue; it will be asked every time you sign in with your password.`
 			}
 			footer={
@@ -213,16 +192,6 @@ function SignInRequirement() {
 							) : null}
 						</>
 					)}
-					{status.ssoProviderId && (
-						<Button
-							variant="outline"
-							onClick={() => signInWithSSO(status.ssoProviderId as string)}
-							disabled={isBusy}
-						>
-							<LogIn />
-							Continue with SSO
-						</Button>
-					)}
 				</div>
 			) : status.canChangeSignInFactors ? (
 				<Enable2FA onEnabled={returnToBlockedOrganization}>
@@ -256,7 +225,7 @@ function SignInRequirement() {
 								<div className="flex shrink-0 gap-1">
 									<Button
 										variant="ghost"
-										size="xs"
+										size="sm"
 										className="text-muted-foreground"
 										onClick={() => makeDefault(org.id)}
 										disabled={isBusy}
@@ -265,7 +234,7 @@ function SignInRequirement() {
 									</Button>
 									<Button
 										variant="outline"
-										size="xs"
+										size="sm"
 										onClick={() => switchOrganization(org.id)}
 										disabled={isBusy}
 									>

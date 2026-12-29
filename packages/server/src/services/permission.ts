@@ -19,7 +19,7 @@ import {
 } from "@dokploy/server/services/api-key-access";
 import { setServicesAssignedTo } from "@dokploy/server/services/assignment";
 import { SERVICE_TYPES } from "@dokploy/server/services/project-export-import/queries";
-import { hasValidLicense } from "@dokploy/server/services/proprietary/license-key";
+import { hasValidLicense } from "@dokploy/server/services/replacements/license-key";
 import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import {

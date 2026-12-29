@@ -191,6 +191,7 @@ describe("docker cleanup preserves proxies and reports failures", () => {
 		"dokploy-traefik-previous",
 		"dokploy-caddy",
 		"dokploy-caddy-previous",
+		"dokploy-caddy-next",
 	])("preserves %s among multiple names", async (name) => {
 		const [script] = await commandOf(() => cleanupSystem());
 		const result = runWithFakeDocker(script!, [

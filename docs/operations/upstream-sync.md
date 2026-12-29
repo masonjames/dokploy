@@ -52,8 +52,11 @@ checks and opens a pull request.
 | `Dockerfile` | The fork's pinned, patched image. Add any new package or tool that upstream needs. |
 | `packages/server/src/services/*`, builders | The fork's `withHostBuildAdmission` block around every pull and build. Put upstream's new steps inside it if they pull or build, and after it if not. |
 | Web server code and settings pages | Both Traefik and Caddy. A new Traefik action needs a Caddy version or a refusal on Caddy servers. |
+| `replacements/` folders | The fork's own code. The sync drops upstream's `proprietary` folders, which the fork may not ship. When upstream's open code calls something new in them, add a version to `replacements` that behaves as Dokploy does without a license, and import from there. |
 | `pnpm-lock.yaml` | Upstream's file, then `pnpm install --lockfile-only` to add the fork's overrides. |
 | `drizzle/meta/_journal.json` | Upstream's numbers and timestamps. Renumber a fork migration that production has not applied. Never change one that it has. |
+| `drizzle/fork/` | The fork's own migrations. They run after Dokploy's and are recorded in their own table, so the numbers never collide. Their columns are also in Dokploy's latest snapshot, and the sync carries them forward. |
+| `better-auth` packages, `lib/auth.ts` | The fork's 1.7, without the SSO and SCIM plugins, while Dokploy is on 1.6. When Dokploy moves to 1.7, its migration will add columns that `drizzle/fork/0000_better_auth_1_7.sql` already added: change those statements to `IF NOT EXISTS`. |
 
 If upstream changes the Node version, also change the pinned images in the
 `Dockerfile` and the versions in `scripts/test-mason-release.py`.
