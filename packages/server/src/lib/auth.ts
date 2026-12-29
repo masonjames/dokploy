@@ -86,6 +86,7 @@ import {
 	observerRole,
 	ownerRole,
 } from "./access-control";
+import { getApiKeyOrganizationId } from "./api-key-metadata";
 import {
 	emitAuditEvent,
 	isAuditStreamEnabled,
@@ -1228,16 +1229,13 @@ const resolveRequest = async (
 				};
 			}
 
-			const organizationId = (
-				JSON.parse(apiKeyRecord.metadata || "{}") as {
-					organizationId?: string;
-				}
-			).organizationId;
+			const organizationId = getApiKeyOrganizationId(apiKeyRecord.metadata);
 
 			if (!organizationId) {
 				return {
 					session: null,
 					user: null,
+					missingOrganization: true as const,
 				};
 			}
 
