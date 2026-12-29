@@ -133,6 +133,8 @@ wait_for_dokploy() {
 wait_for_dokploy
 
 proxy=dokploy-caddy
+caddy=/etc/dokploy/caddy
+placeholder="# Placeholder from install.sh, until Dokploy writes its own file."
 if exists container dokploy-traefik; then
 	proxy=dokploy-traefik
 elif ! exists container dokploy-caddy; then
@@ -144,7 +146,6 @@ elif ! exists container dokploy-caddy; then
 		fail "could not select Caddy in Dokploy's database"
 	[ "$updated" = 1 ] || fail "Dokploy has no web server settings yet; run this script again"
 
-	caddy=/etc/dokploy/caddy
 	certificates=/etc/dokploy/traefik/dynamic/certificates
 	mkdir -p "$caddy/global" "$caddy/sites" "$caddy/data" "$caddy/config" "$certificates"
 	[ -e "$caddy/global/custom.caddy" ] ||
@@ -152,7 +153,7 @@ elif ! exists container dokploy-caddy; then
 	[ -e "$caddy/sites/custom.caddy" ] ||
 		echo "# Your own sites. Dokploy never changes this file." >"$caddy/sites/custom.caddy"
 	# Caddy needs a file to start with. Dokploy writes the real one when it restarts below.
-	[ -e "$caddy/Caddyfile" ] || printf 'http:// {\n\trespond 404\n}\n' >"$caddy/Caddyfile"
+	[ -e "$caddy/Caddyfile" ] || printf '%s\nhttp:// {\n\trespond 404\n}\n' "$placeholder" >"$caddy/Caddyfile"
 	# Keep the same as createCaddy in packages/server/src/utils/caddy/cutover.ts.
 	docker run -d \
 		--name dokploy-caddy \
@@ -164,8 +165,19 @@ elif ! exists container dokploy-caddy; then
 		-v "$certificates:$certificates:ro" \
 		-p 80:80/tcp -p 443:443/tcp -p 443:443/udp \
 		"$CADDY_IMAGE" caddy run --resume --config /etc/caddy/Caddyfile >/dev/null
-	docker service update --quiet --force dokploy >/dev/null
-	wait_for_dokploy
+fi
+if [ "$proxy" = dokploy-caddy ]; then
+	docker start dokploy-caddy >/dev/null
+	if grep -qxF "$placeholder" "$caddy/Caddyfile"; then
+		docker service update --quiet --force dokploy >/dev/null
+		wait_for_dokploy
+		for _ in $(seq 30); do
+			grep -qxF "$placeholder" "$caddy/Caddyfile" || break
+			sleep 1
+		done
+		! grep -qxF "$placeholder" "$caddy/Caddyfile" ||
+			fail "Dokploy did not configure Caddy; run this script again"
+	fi
 fi
 
 # At boot Docker can start the container before the swarm network is ready and
