@@ -20,7 +20,7 @@ const mockDb = vi.hoisted(() => ({
 vi.mock("@dokploy/server/db", () => ({ db: mockDb }));
 
 const owners = vi.hoisted(() => new Map<string, string>());
-vi.mock("@dokploy/server/services/proprietary/sso", () => ({
+vi.mock("@dokploy/server/services/replacements/sso", () => ({
 	getOrganizationOwnerId: vi.fn((organizationId: string) =>
 		Promise.resolve(owners.get(organizationId) ?? null),
 	),

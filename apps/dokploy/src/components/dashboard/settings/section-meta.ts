@@ -3,19 +3,14 @@ import {
 	Bell,
 	BotIcon,
 	Boxes,
-	ClipboardList,
 	Cloud,
 	CreditCard,
-	Gauge,
 	GitBranch,
 	Globe,
 	HardDrive,
-	Key,
 	KeyRound,
-	LogIn,
 	type LucideIcon,
 	Package,
-	Palette,
 	Receipt,
 	ScrollText,
 	ShieldCheck,
@@ -34,7 +29,6 @@ export const SETTINGS_GROUPS = [
 	"Security",
 	"Platform",
 	"Billing",
-	"Enterprise",
 ] as const;
 
 export const SETTINGS_SECTION_META: {
@@ -185,7 +179,7 @@ export const SETTINGS_SECTION_META: {
 		group: "Platform",
 		icon: Activity,
 		description:
-			"The Dokploy host itself: domain, Traefik, updates and cleanup.",
+			"The Dokploy host itself: domain, cleanup, MCP and backups.",
 		isEnabled: ({ permissions, isCloud }) =>
 			!!permissions?.organization.update && !isCloud,
 	},
@@ -223,48 +217,5 @@ export const SETTINGS_SECTION_META: {
 		icon: Receipt,
 		description: "Every invoice for this organization, ready to download.",
 		isEnabled: ({ role, isCloud }) => role === "owner" && isCloud,
-	},
-	{
-		key: "license",
-		label: "License",
-		group: "Enterprise",
-		icon: Key,
-		description: "Your Enterprise license key and what it unlocks.",
-		isEnabled: ({ role }) => role === "owner",
-	},
-	{
-		key: "sso",
-		label: "SSO",
-		group: "Enterprise",
-		icon: LogIn,
-		description:
-			"Sign in with your identity provider over OIDC or SAML, and provision users with SCIM.",
-		isEnabled: ({ permissions }) => !!permissions?.organization.update,
-	},
-	{
-		key: "audit-logs",
-		label: "Audit Logs",
-		group: "Enterprise",
-		icon: ClipboardList,
-		description: "Who did what and when, across every project and setting.",
-		isEnabled: ({ permissions }) => !!permissions?.auditLog.read,
-	},
-	{
-		key: "resource-limits",
-		label: "Resource Limits",
-		group: "Enterprise",
-		icon: Gauge,
-		description:
-			"CPU and memory profiles per server that members cannot raise, with an override permission for chosen roles.",
-		isEnabled: ({ role }) => role === "owner" || role === "admin",
-	},
-	{
-		key: "whitelabeling",
-		label: "Whitelabeling",
-		group: "Enterprise",
-		icon: Palette,
-		description:
-			"Your logo, name and colors in place of Dokploy, plus your own docs and support links.",
-		isEnabled: ({ role, isCloud }) => role === "owner" && !isCloud,
 	},
 ];

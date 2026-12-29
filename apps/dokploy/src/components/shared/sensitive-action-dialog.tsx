@@ -126,28 +126,6 @@ export const SensitiveActionDialog = () => {
 		}
 	};
 
-	const onSSO = async (providerId: string) => {
-		setIsRedirecting(true);
-		try {
-			await prepareReauth();
-			const { data, error } = await authClient.signIn.sso({
-				providerId,
-				callbackURL: window.location.pathname + window.location.search,
-			});
-			if (error || !data?.url) {
-				toast.error(error?.message || "Failed to start SSO sign-in");
-				clearReauthContext();
-				setIsRedirecting(false);
-				return;
-			}
-			window.location.href = data.url;
-		} catch {
-			toast.error("Failed to start SSO sign-in");
-			clearReauthContext();
-			setIsRedirecting(false);
-		}
-	};
-
 	const onSocial = async (provider: "github" | "google") => {
 		setIsRedirecting(true);
 		try {
@@ -170,10 +148,7 @@ export const SensitiveActionDialog = () => {
 		}
 	};
 
-	const hasRelogin =
-		!!methods?.passkey ||
-		!!methods?.ssoProviderId ||
-		!!methods?.socialProviders.length;
+	const hasRelogin = !!methods?.passkey || !!methods?.socialProviders.length;
 	const hasAnyMethod = !!methods?.password || hasRelogin;
 
 	return (
@@ -280,17 +255,6 @@ export const SensitiveActionDialog = () => {
 							>
 								<Fingerprint className="size-4" />
 								Use a passkey
-							</Button>
-						)}
-
-						{methods?.ssoProviderId && (
-							<Button
-								variant="outline"
-								onClick={() => onSSO(methods.ssoProviderId as string)}
-								disabled={isRedirecting}
-							>
-								<LogIn />
-								Continue with SSO
 							</Button>
 						)}
 

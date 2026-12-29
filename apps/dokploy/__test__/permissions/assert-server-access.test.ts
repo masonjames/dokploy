@@ -9,7 +9,7 @@ const mockDb = vi.hoisted(() => ({
 vi.mock("@dokploy/server/db", () => ({ db: mockDb }));
 
 const mockHasValidLicense = vi.hoisted(() => vi.fn());
-vi.mock("@dokploy/server/services/proprietary/license-key", () => ({
+vi.mock("@dokploy/server/services/replacements/license-key", () => ({
 	hasValidLicense: mockHasValidLicense,
 }));
 
@@ -105,7 +105,7 @@ describe("assertServerAccess on Cloud", () => {
 			IS_CLOUD: true,
 		}));
 		vi.doMock("@dokploy/server/db", () => ({ db: mockDb }));
-		vi.doMock("@dokploy/server/services/proprietary/license-key", () => ({
+		vi.doMock("@dokploy/server/services/replacements/license-key", () => ({
 			hasValidLicense: mockHasValidLicense,
 		}));
 		const { assertServerAccess: cloudAssert } = await import(

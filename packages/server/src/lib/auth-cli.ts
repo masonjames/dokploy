@@ -1,8 +1,6 @@
 import { apiKey } from "@better-auth/api-key";
 import { oauthProvider } from "@better-auth/oauth-provider";
 import { passkey } from "@better-auth/passkey";
-import { scim } from "@better-auth/scim";
-import { sso } from "@better-auth/sso";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin, organization, twoFactor } from "better-auth/plugins";
@@ -30,7 +28,6 @@ export const auth = betterAuth({
 		},
 		additionalFields: {
 			role: { type: "string", input: false },
-			ownerId: { type: "string", input: false },
 			allowImpersonation: { type: "boolean", defaultValue: false },
 			lastName: { type: "string", required: false, defaultValue: "" },
 			enableEnterpriseFeatures: { type: "boolean", required: false },
@@ -43,12 +40,6 @@ export const auth = betterAuth({
 			loginPage: "/api/mcp-oauth/login",
 			consentPage: "/api/mcp-oauth/consent",
 			disableJwtPlugin: true,
-		}),
-		sso({
-			trustEmailVerified: true,
-			domainVerification: {
-				enabled: true,
-			},
 		}),
 		twoFactor(),
 		passkey(),
@@ -64,8 +55,14 @@ export const auth = betterAuth({
 				enabled: true,
 				maximumRolesPerOrganization: 10,
 			},
+			schema: {
+				organization: {
+					additionalFields: {
+						ownerId: { type: "string", input: false, returned: false },
+					},
+				},
+			},
 		}),
-		scim(),
 		admin(),
 	],
 });

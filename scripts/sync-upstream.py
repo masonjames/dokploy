@@ -21,11 +21,13 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM_URL = "https://github.com/Dokploy/dokploy.git"
-FORK = "masonjames/dokploy"
+FORK = "masonjames/dokploy-caddy"
 CANARY = "refs/sync/canary"
 PROD = "origin/mj/prod-caddy"
 SYNC_BRANCH = "mj/canary"
 DRIZZLE = "apps/dokploy/drizzle"
+# Under a license that does not let the fork ship them.
+PROPRIETARY = ":(glob)**/proprietary/**"
 
 
 def run(*args, check=True):
@@ -97,12 +99,14 @@ def checkout(branch, start):
 def merge(ref, name):
     if contains("HEAD", ref):
         return
-    result = run("git", "merge", "--no-ff", "--no-edit", "-m", f"Merge {name}", ref, check=False)
-    if result.returncode == 0:
-        return
+    result = run("git", "merge", "--no-ff", "--no-commit", "-m", f"Merge {name}", ref, check=False)
+    if not succeeds("rev-parse", "--verify", "MERGE_HEAD"):
+        sys.exit(f"Merging {name} failed:\n{result.stdout}{result.stderr}")
+    git("rm", "-rf", "--quiet", "--ignore-unmatch", "--", PROPRIETARY)
     files = git("diff", "--name-only", "--diff-filter=U").splitlines()
     if not files:
-        sys.exit(f"Merging {name} failed:\n{result.stdout}{result.stderr}")
+        git("commit", "--quiet", "--no-edit")
+        return
     print(f"Merging {name} conflicts in {len(files)} files:")
     for file in files:
         print(f"  {file}")

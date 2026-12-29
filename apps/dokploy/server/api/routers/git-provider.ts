@@ -8,7 +8,7 @@ import {
 } from "@dokploy/server";
 import { db } from "@dokploy/server/db";
 import { findMemberByUserId } from "@dokploy/server/services/permission";
-import { hasValidLicense } from "@dokploy/server/services/proprietary/license-key";
+import { hasValidLicense } from "@dokploy/server/services/replacements/license-key";
 import { TRPCError } from "@trpc/server";
 import { desc, eq, inArray } from "drizzle-orm";
 import {

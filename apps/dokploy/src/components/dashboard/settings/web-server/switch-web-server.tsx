@@ -83,6 +83,7 @@ export const SwitchWebServer = ({ children, serverId, provider }: Props) => {
 				await new Promise((resolve) => setTimeout(resolve, 2000));
 				outcome = await pollSwitch();
 			}
+			utils.settings.readDirectories.invalidate({ serverId });
 			if (!outcome || outcome.status === "running") {
 				toast.error(
 					"Dokploy has not reported how the switch ended. Reload the page to see which proxy serves",

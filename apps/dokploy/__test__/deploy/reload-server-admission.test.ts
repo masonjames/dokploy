@@ -7,12 +7,12 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@dokploy/server", async () => {
-	const { assertDokployUpdateSupported } = await import(
+	const { assertDokployReloadSupported } = await import(
 		"@dokploy/server/services/settings"
 	);
 	return {
 		IS_CLOUD: false,
-		assertDokployUpdateSupported,
+		assertDokployReloadSupported,
 		reloadDockerResource: mocks.reloadDockerResource,
 	};
 });
@@ -64,7 +64,6 @@ import {
 	execAsyncRemote,
 } from "@dokploy/server/utils/process/execAsync";
 import { audit } from "@/server/api/utils/audit";
-import packageInfo from "../../package.json";
 
 const { settingsRouter } = await import("@/server/api/routers/settings");
 const caller = settingsRouter.createCaller({
@@ -94,11 +93,7 @@ describe("governed Dokploy reload", () => {
 
 	it("router retains reload and audit outside required mode", async () => {
 		await expect(caller.reloadServer()).resolves.toBe(true);
-		expect(mocks.reloadDockerResource).toHaveBeenCalledWith(
-			"dokploy",
-			undefined,
-			packageInfo.version,
-		);
+		expect(mocks.reloadDockerResource).toHaveBeenCalledWith("dokploy");
 		expect(audit).toHaveBeenCalledOnce();
 	});
 
@@ -106,9 +101,9 @@ describe("governed Dokploy reload", () => {
 		"shared reload refuses before inspect, pull or update on %s",
 		async (serverId) => {
 			vi.stubEnv("DOKPLOY_BUILD_ADMISSION_MODE", "required");
-			await expect(
-				reloadDockerResource("dokploy", serverId, "v0.31.0"),
-			).rejects.toThrow("fork's release process");
+			await expect(reloadDockerResource("dokploy", serverId)).rejects.toThrow(
+				"fork's release process",
+			);
 			expect(execAsync).not.toHaveBeenCalled();
 			expect(execAsyncRemote).not.toHaveBeenCalled();
 			expect(pullImageUnderBuildAdmission).not.toHaveBeenCalled();
@@ -117,19 +112,15 @@ describe("governed Dokploy reload", () => {
 	);
 
 	it.each([undefined, "server-1"])(
-		"shared reload retains admitted pull and update outside required mode on %s",
+		"shared reload restarts the image that runs, without a pull, on %s",
 		async (serverId) => {
-			await reloadDockerResource("dokploy", serverId, "v0.31.0");
-			expect(mocks.events).toEqual(["inspect", "admission", "pull", "update"]);
-			expect(pullImageUnderBuildAdmission).toHaveBeenCalledWith({
-				context: expect.objectContaining({ signal: expect.any(AbortSignal) }),
-				dockerImage: "dokploy/dokploy:v0.31.0",
-				serverId: serverId ?? null,
-			});
+			await reloadDockerResource("dokploy", serverId);
+			expect(mocks.events).toEqual(["inspect", "update"]);
+			expect(pullImageUnderBuildAdmission).not.toHaveBeenCalled();
 			const executor = serverId ? execAsyncRemote : execAsync;
 			expect(executor).toHaveBeenLastCalledWith(
 				...(serverId ? [serverId] : []),
-				"docker service update --force --image dokploy/dokploy:v0.31.0 dokploy",
+				"docker service update --force dokploy",
 			);
 		},
 	);

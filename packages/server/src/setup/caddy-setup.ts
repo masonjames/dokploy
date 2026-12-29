@@ -8,6 +8,7 @@ import {
 	reconnectServicesToTraefik,
 } from "../services/settings";
 import {
+	getWebServerProvider,
 	setWebServerProvider,
 	type WebServerProvider,
 } from "../services/web-server-settings";
@@ -17,10 +18,12 @@ import {
 	SWITCH_MARKER,
 	switchToCaddyScript,
 	switchToTraefikScript,
+	updateCaddyScript,
 } from "../utils/caddy/cutover";
 import {
 	applyCaddy,
 	CADDY_CONTAINER,
+	caddyContainer,
 	caddyError,
 	caddySwitch,
 	caddyUnsupported,
@@ -455,5 +458,66 @@ docker update --restart always ${CADDY_CONTAINER} && docker start ${CADDY_CONTAI
 				status: "failed",
 				message: failureMessage(error),
 			}),
+	);
+};
+
+/**
+ * Replaces a server's Caddy container with one from the image this Dokploy
+ * ships. It runs in the background and is recorded like a switch, for the
+ * same reason: on the Dokploy host the request comes through the container
+ * being replaced.
+ */
+export const updateCaddy = async (serverId: ServerId) => {
+	if ((await getWebServerProvider(serverId)) !== "caddy") {
+		throw new Error("This server runs Traefik.");
+	}
+	if (caddySwitch(serverId)?.status === "running") {
+		throw new Error("A switch or an update is already running on this server.");
+	}
+	const outcome = { target: "caddy", update: true } as const;
+	recordCaddySwitch(serverId, { ...outcome, status: "running", message: "" });
+	const marker = `${paths(!!serverId).MAIN_CADDY_PATH}/${SWITCH_MARKER}`;
+	void withCaddyQueue(serverId, async () => {
+		let failure: unknown;
+		try {
+			await runOn(serverId, updateCaddyScript(cutoverOptions(serverId)));
+		} catch (error) {
+			failure = error;
+			// A dropped connection fails like a script that exited, and does not
+			// stop the script on the server. The queue is held until its marker
+			// is gone, as for a switch.
+			for (let attempt = 0; attempt < 60; attempt++) {
+				if (await runOn(serverId, `[ ! -e ${quote([marker])} ]`).catch(() => 0))
+					break;
+				await sleep(5000);
+			}
+		}
+		// Whatever the script reported, the outcome follows what Docker says.
+		const container = await caddyContainer(serverId).catch(() => null);
+		if (
+			container?.image === CADDY_IMAGE &&
+			container.status === "running" &&
+			!container.unfinished
+		) {
+			return `Caddy runs ${CADDY_IMAGE}`;
+		}
+		throw (
+			failure ??
+			new Error("Docker did not confirm the new Caddy. Check the server.")
+		);
+	}).then(
+		(message) =>
+			recordCaddySwitch(serverId, { ...outcome, status: "done", message }),
+		(error) => {
+			// The new image's verdict on the configuration comes as a log line,
+			// before the script's own last word.
+			const verdict = caddyError(error).message;
+			const last = failureMessage(error).split("\n").pop() ?? "";
+			recordCaddySwitch(serverId, {
+				...outcome,
+				status: "failed",
+				message: verdict.includes(last) ? verdict : `${verdict}\n${last}`,
+			});
+		},
 	);
 };

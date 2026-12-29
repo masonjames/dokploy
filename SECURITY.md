@@ -1,5 +1,7 @@
 # Dokploy Security Policy
 
+> **This is the Dokploy + Caddy fork.** Report a vulnerability in this fork, including anything in its Caddy support, privately at [github.com/masonjames/dokploy-caddy/security/advisories/new](https://github.com/masonjames/dokploy-caddy/security/advisories/new). If it also affects upstream Dokploy, please report it there too, using the policy below.
+
 At Dokploy, security is a top priority. We appreciate the help of security researchers and the community in identifying and reporting vulnerabilities.
 
 ## How to Report a Vulnerability

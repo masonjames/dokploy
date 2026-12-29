@@ -1,6 +1,5 @@
 import { apiKeyClient } from "@better-auth/api-key/client";
 import { passkeyClient } from "@better-auth/passkey/client";
-import { ssoClient } from "@better-auth/sso/client";
 import {
 	adminClient,
 	inferAdditionalFields,
@@ -26,7 +25,6 @@ export const authClient = createAuthClient({
 		twoFactorClient(),
 		passkeyClient(),
 		apiKeyClient(),
-		ssoClient(),
 		adminClient(),
 		inferAdditionalFields({
 			user: {

@@ -100,6 +100,13 @@ class SyncUpstream(unittest.TestCase):
         self.commit(self.fork, "Merge upstream canary", {"web.ts": "caddy 2\n"})
         self.assertIn("Pushed mj/canary", self.run_sync("canary", "--push"))
 
+    def test_proprietary_files_stay_out(self):
+        for text in ("added\n", "changed\n"):
+            head = self.upstream_commit("v1.0.0", {"src/proprietary/sso.ts": text})
+            self.assertIn("passes the checks", self.run_sync("canary"))
+            self.assertFalse((self.fork / "src/proprietary").exists())
+            self.assertEqual(self.git(self.fork, "merge-base", "HEAD", head), head)
+
     def test_a_release_reuses_the_sync_but_not_later_canary_code(self):
         self.upstream_commit("v1.1.0", {"web.ts": "traefik 2\n"})
         self.git(self.upstream, "tag", "v1.1.0")

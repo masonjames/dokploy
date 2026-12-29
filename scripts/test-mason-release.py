@@ -65,12 +65,12 @@ for number in range(191, len(journal)):
     assert snapshot["enums"]["public.webServerProvider"] == current_snapshot["enums"]["public.webServerProvider"]
     current_snapshot = snapshot
 
-assert "ghcr.io/masonjames/dokploy" in workflow
+assert "ghcr.io/masonjames/dokploy-caddy" in workflow
 assert not re.search(r"^  (pull_request|push):", workflow, re.MULTILINE)
 assert "publish_image:" in workflow and "default: false" in workflow
 assert "inputs.publish_image == true && github.ref == 'refs/heads/mj/prod-caddy'" in workflow
 assert "type=raw,value=latest" not in workflow
-assert "ghcr.io/masonjames/dokploy:latest" not in workflow
+assert "ghcr.io/masonjames/dokploy-caddy:latest" not in workflow
 assert "provenance: mode=max" in workflow
 assert "sbom: true" in workflow
 assert "severity: CRITICAL" in workflow
@@ -84,19 +84,11 @@ scan_exceptions = [
     for line in (ROOT / "security/release-scan-exceptions.trivyignore").read_text().splitlines()
     if line.strip() and not line.startswith("#")
 ]
-assert scan_exceptions == [["CVE-2026-114607", "exp:2026-12-31"]]
+assert scan_exceptions == []
 assert workflow.count("trivyignores:") == 1
 gate_step = workflow.split("Enforce critical vulnerability threshold before publication", 1)[1].split("- name:", 1)[0]
 assert "trivyignores: security/release-scan-exceptions.trivyignore" in gate_step
 assert "exit-code: '1'" in gate_step
-assert package["dependencies"]["better-auth"] == "1.6.23"
-# CVE-2026-114607 needs the Magic Link plugin. Loading it, or changing the pinned version, voids the exception.
-magic_link_use = re.compile(r"magicLink\s*\(|better-auth/plugins/magic-link|magicLinkClient")
-for source_root in ("packages/server/src", "apps/dokploy"):
-    for source in (ROOT / source_root).rglob("*.ts*"):
-        if "node_modules" in source.parts or ".next" in source.parts:
-            continue
-        assert not magic_link_use.search(source.read_text(errors="ignore")), source
 assert "pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271" in workflow
 assert "actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e" in workflow
 assert re.search(r"Set up pnpm.*?version: 10\.34\.10", workflow, re.DOTALL)

@@ -7,7 +7,7 @@ import { findBitbucketById } from "@dokploy/server/services/bitbucket";
 import { findGiteaById } from "@dokploy/server/services/gitea";
 import { findGithubById } from "@dokploy/server/services/github";
 import { findGitlabById } from "@dokploy/server/services/gitlab";
-import { hasValidLicense } from "@dokploy/server/services/proprietary/license-key";
+import { hasValidLicense } from "@dokploy/server/services/replacements/license-key";
 import {
 	getBitbucketHeaders,
 	getBitbucketRepositories,

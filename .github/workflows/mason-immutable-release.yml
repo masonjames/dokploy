@@ -108,7 +108,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@030e881283bb7a6894de51c315a6bfe6a94e05cf # v5.10.0
         with:
-          images: ghcr.io/masonjames/dokploy
+          images: ghcr.io/masonjames/dokploy-caddy
           tags: |
             type=raw,value=${{ github.sha }}
             type=raw,value=sha-${{ github.sha }}
@@ -125,7 +125,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             SOURCE_REVISION=${{ github.sha }}
-            SOURCE_URL=https://github.com/masonjames/dokploy
+            SOURCE_URL=https://github.com/masonjames/dokploy-caddy
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -175,7 +175,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             SOURCE_REVISION=${{ github.sha }}
-            SOURCE_URL=https://github.com/masonjames/dokploy
+            SOURCE_URL=https://github.com/masonjames/dokploy-caddy
           cache-from: type=gha
           cache-to: type=gha,mode=max
           provenance: mode=max
@@ -188,12 +188,12 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
-          echo "image=ghcr.io/masonjames/dokploy@$IMAGE_DIGEST" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/masonjames/dokploy-caddy@$IMAGE_DIGEST" >> "$GITHUB_OUTPUT"
 
       - name: Sign build provenance attestation
         uses: actions/attest-build-provenance@a2bbfa25375fe432b6a289bc6b6cd05ecd0c4c32 # v4.1.0
         with:
-          subject-name: ghcr.io/masonjames/dokploy
+          subject-name: ghcr.io/masonjames/dokploy-caddy
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
 

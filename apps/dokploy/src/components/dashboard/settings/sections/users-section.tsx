@@ -10,7 +10,6 @@ import { ChangeRole } from "~/components/dashboard/settings/users/change-role";
 import { RemoveUserDialog } from "~/components/dashboard/settings/users/project-assignments/remove-user-dialog";
 import { ShowProjectAssignments } from "~/components/dashboard/settings/users/project-assignments/show-project-assignments";
 import { SecuritySettings } from "~/components/dashboard/settings/users/security-settings";
-import { ManageCustomRoles } from "~/components/proprietary/roles/manage-custom-roles";
 import {
 	EmptyState,
 	ListLoader,
@@ -29,7 +28,7 @@ import { withSensitiveVerification } from "~/lib/sensitive-action";
 import { cn } from "~/lib/utils";
 import { api } from "~/utils/api";
 
-type Tab = "members" | "invitations" | "access" | "roles" | "security";
+type Tab = "members" | "invitations" | "access" | "security";
 
 export function UsersSection() {
 	const { data: auth } = api.user.get.useQuery();
@@ -58,7 +57,6 @@ export function UsersSection() {
 			visible: !!permissions?.member.create,
 		},
 		{ id: "access", label: "Project access", visible: isOwnerOrAdmin },
-		{ id: "roles", label: "Roles", visible: isOwnerOrAdmin },
 		{ id: "security", label: "Security", visible: isOwner },
 	];
 	const visible = tabs.filter((t) => t.visible);
@@ -98,7 +96,6 @@ export function UsersSection() {
 				{active === "members" && <MembersTable />}
 				{active === "invitations" && <InvitationsTable />}
 				{active === "access" && <ShowProjectAssignments />}
-				{active === "roles" && <ManageCustomRoles />}
 				{active === "security" && <SecuritySettings />}
 			</div>
 		</div>

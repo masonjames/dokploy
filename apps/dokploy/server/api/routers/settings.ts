@@ -1,9 +1,12 @@
 import path from "node:path";
 import {
+	assertDokployReloadSupported,
 	assertDokployUpdateSupported,
 	assertServerAccess,
 	assertTraefikProvider,
+	CADDY_IMAGE,
 	CLEANUP_CRON_JOB,
+	caddyContainer,
 	caddyFilePath,
 	caddySwitch,
 	caddySyncError,
@@ -58,6 +61,7 @@ import {
 	readPorts,
 	readRequestLog,
 	reloadDockerResource,
+	removeCaddyFile,
 	removeShadowedLetsEncryptCertificates,
 	saveCaddyFile,
 	sendDockerCleanupNotifications,
@@ -68,10 +72,12 @@ import {
 	switchWebServer,
 	syncCaddy,
 	togglePanelPort,
+	updateCaddy,
 	updateLetsEncryptEmail,
 	updateServerById,
 	updateServerTraefik,
 	updateWebServerSettings,
+	webServerContainer,
 	writeConfig,
 	writeMainConfig,
 	writeTraefikConfigInPath,
@@ -195,11 +201,11 @@ export const settingsRouter = createTRPCRouter({
 		return settings;
 	}),
 	reloadServer: adminProcedure.mutation(async ({ ctx }) => {
-		assertDokployUpdateSupported();
+		assertDokployReloadSupported();
 		if (IS_CLOUD) {
 			return true;
 		}
-		await reloadDockerResource("dokploy", undefined, packageInfo.version);
+		await reloadDockerResource("dokploy");
 		await audit(ctx, {
 			action: "reload",
 			resourceType: "settings",
@@ -264,6 +270,53 @@ export const settingsRouter = createTRPCRouter({
 				syncError:
 					provider === "caddy" ? caddySyncError(input?.serverId) : undefined,
 			};
+		}),
+	getWebServerStatus: withPermission("service", "read")
+		.input(apiServerSchema)
+		.query(async ({ input, ctx }) => {
+			await assertServerAccess(ctx.session, input?.serverId);
+			await assertCanManageWebServer(
+				input?.serverId,
+				ctx.session.activeOrganizationId,
+			);
+			const provider = await getWebServerProvider(input?.serverId);
+			const error =
+				provider === "caddy" ? caddySyncError(input?.serverId) : undefined;
+			const isAdmin = ctx.user.role === "owner" || ctx.user.role === "admin";
+			return {
+				provider,
+				container: await webServerContainer(provider, input?.serverId),
+				// Traefik does not tell Dokploy whether it accepted a change.
+				configurationRejected: provider === "caddy" ? !!error : null,
+				// Caddy quotes the line it rejects, which may hold a secret.
+				...(isAdmin && error && { error }),
+			};
+		}),
+	getCaddyStatus: adminProcedure
+		.input(apiServerSchema)
+		.query(async ({ input, ctx }) => {
+			await assertCanManageWebServer(
+				input?.serverId,
+				ctx.session.activeOrganizationId,
+			);
+			const container = await caddyContainer(input?.serverId);
+			return container && { ...container, expected: CADDY_IMAGE };
+		}),
+	updateCaddy: adminProcedure
+		.input(apiServerSchema)
+		.mutation(async ({ input, ctx }) => {
+			await assertCanManageWebServer(
+				input?.serverId,
+				ctx.session.activeOrganizationId,
+			);
+			await updateCaddy(input?.serverId);
+			await audit(ctx, {
+				action: "update",
+				resourceType: "settings",
+				resourceId: input?.serverId,
+				resourceName: "caddy-image",
+			});
+			return true;
 		}),
 	checkWebServerSwitch: adminProcedure
 		.input(apiWebServerSwitch)
@@ -786,13 +839,9 @@ export const settingsRouter = createTRPCRouter({
 			});
 			return true;
 		}),
-	getUpdateData: protectedProcedure.mutation(async () => {
-		if (IS_CLOUD || IS_DEMO) {
-			return DEFAULT_UPDATE_DATA;
-		}
-
-		return await getUpdateData(packageInfo.version);
-	}),
+	// Upstream's newest image is not an update for the fork, so none is
+	// announced. The update itself is refused below.
+	getUpdateData: protectedProcedure.mutation(() => DEFAULT_UPDATE_DATA),
 	pullUpdateImage: adminProcedure
 		.meta({
 			openapi: {
@@ -807,6 +856,7 @@ export const settingsRouter = createTRPCRouter({
 				yield { type: "done" as const };
 				return;
 			}
+			assertDokployUpdateSupported();
 
 			const resourceType = await getDockerResourceType("dokploy");
 			if (resourceType !== "service") {
@@ -949,6 +999,24 @@ export const settingsRouter = createTRPCRouter({
 				action: "update",
 				resourceType: "settings",
 				resourceName: caddy ? "caddy-file" : "traefik-file",
+			});
+			return true;
+		}),
+
+	removeCaddyFile: protectedProcedure
+		.input(apiReadTraefikConfig)
+		.mutation(async ({ input, ctx }) => {
+			await assertServerAccess(ctx.session, input.serverId);
+			await checkPermission(ctx, { traefikFiles: ["write"] });
+			await assertCanManageWebServer(
+				input.serverId,
+				ctx.session.activeOrganizationId,
+			);
+			await removeCaddyFile(input.path, input.serverId);
+			await audit(ctx, {
+				action: "delete",
+				resourceType: "settings",
+				resourceName: "caddy-file",
 			});
 			return true;
 		}),

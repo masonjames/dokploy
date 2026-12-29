@@ -73,10 +73,17 @@ const runBuildAdmittedCommand = async ({
 	);
 };
 
-export const assertDokployUpdateSupported = () => {
+/** The panel only knows upstream's image, so an update from it would replace the fork. */
+export const assertDokployUpdateSupported = (): void => {
+	throw new Error(
+		"This server runs the Dokploy + Caddy fork. Updates go through the fork's release process, because an in-panel update would install upstream Dokploy instead.",
+	);
+};
+
+export const assertDokployReloadSupported = () => {
 	if (process.env.DOKPLOY_BUILD_ADMISSION_MODE === "required") {
 		throw new Error(
-			"Updates to a governed install go through the fork's release process. In-panel Dokploy updates are unavailable while host build admission is required.",
+			"Restarts of a governed install go through the fork's release process. In-panel reloads are unavailable while host build admission is required.",
 		);
 	}
 };
@@ -455,33 +462,14 @@ fi`;
 export const reloadDockerResource = async (
 	resourceName: string,
 	serverId?: string,
-	version?: string,
 ) => {
-	if (resourceName === "dokploy") assertDokployUpdateSupported();
+	if (resourceName === "dokploy") assertDokployReloadSupported();
 	const resourceType = await getDockerResourceType(resourceName, serverId);
 	let command = "";
 	if (resourceType === "service") {
 		if (resourceName === "dokploy") {
-			const currentImageTag = getDokployImageTag();
-			let imageTag = version;
-			if (currentImageTag === "canary" || currentImageTag === "feature") {
-				imageTag = currentImageTag;
-			}
-
-			const image = `dokploy/dokploy:${imageTag}`;
-			await withHostBuildAdmission(
-				{ serverId: serverId || null, operation: "dokploy-resource-reload" },
-				async (context) => {
-					await pullImageUnderBuildAdmission({
-						context,
-						dockerImage: image,
-						serverId: serverId || null,
-					});
-				},
-			);
-			// The image write and admission cleanup finish before a self-restart can
-			// terminate the holder.
-			command = `docker service update --force --image ${image} ${resourceName}`;
+			// Without --image, so that the restart keeps the image it runs.
+			command = `docker service update --force ${resourceName}`;
 		} else {
 			await runBuildAdmittedCommand({
 				command: `docker service update --force ${quote([resourceName])}`,
