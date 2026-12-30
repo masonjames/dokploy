@@ -54,17 +54,30 @@ in `x-api-key`. The same procedures are also available over tRPC under
 ## Offline crash-recovery restore
 
 If a migration leaves Dokploy unable to start (so the HTTP API is unavailable),
-run the offline CLI helper directly inside a container that has `/etc/dokploy`
-and Docker socket access — it skips `migration.mjs`, Drizzle startup, and the
-HTTP server:
+scale Dokploy down first so no restarting container runs `migration.mjs` during
+the restore, run a one-off container from the image's default `WORKDIR`
+(`/app`), and scale back up:
 
 ```bash
-docker exec <dokploy container> \
+docker service scale dokploy=0
+# Wait for all dokploy containers to exit before restoring.
+docker run --rm --name dokploy-restore \
+  -v /etc/dokploy:/etc/dokploy \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  <dokploy image> \
   node dist-server/restore-db-snapshot.mjs <snapshotId> <expectedSha256>
+docker service scale dokploy=1
 ```
 
-It prints `{ "restored": true, "snapshotId": "...", "sha256": "..." }` to stdout
-and exits `0`, or prints a sanitized error message to stderr and exits `1`.
+The helper skips `migration.mjs`, Drizzle startup, and the HTTP server. It
+talks to `dokploy-postgres` via `docker exec` over `/var/run/docker.sock`, so it
+does **not** need `DATABASE_URL`, any Swarm secret, or `--network dokploy-network`.
+The image already sets `WORKDIR /app` and `ENV NODE_ENV=production` (so the
+default snapshot path resolves to `/etc/dokploy/db-snapshots`; pass
+`-e DOKPLOY_DB_SNAPSHOT_DIR=...` if customized). It prints
+`{ "restored": true, "snapshotId": "...", "sha256": "..." }` (no paths) to
+stdout and exits `0`, or prints a sanitized error message (no paths or stderr)
+to stderr and exits `1`.
 
 ## Storage and operational caveats
 
