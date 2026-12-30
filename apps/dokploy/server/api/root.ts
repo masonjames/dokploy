@@ -8,6 +8,7 @@ import { bitbucketRouter } from "./routers/bitbucket";
 import { certificateRouter } from "./routers/certificate";
 import { clusterRouter } from "./routers/cluster";
 import { composeRouter } from "./routers/compose";
+import { dbSnapshotRouter } from "./routers/db-snapshot";
 import { deploymentRouter } from "./routers/deployment";
 import { destinationRouter } from "./routers/destination";
 import { dnsProviderRouter } from "./routers/dns-provider";
@@ -80,6 +81,7 @@ export const appRouter = createTRPCRouter({
 	certificates: certificateRouter,
 	cluster: clusterRouter,
 	compose: composeRouter,
+	dbSnapshot: dbSnapshotRouter,
 	deployment: deploymentRouter,
 	destination: destinationRouter,
 	dnsProvider: dnsProviderRouter,

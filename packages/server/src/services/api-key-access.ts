@@ -10,6 +10,7 @@ import {
 	type user,
 } from "@dokploy/server/db/schema";
 import {
+	API_KEY_DB_SNAPSHOT_ROLE,
 	API_KEY_READ_ONLY_ROLE,
 	API_KEY_UPDATE_ONLY_ROLE,
 } from "@dokploy/server/lib/access-control";
@@ -106,6 +107,13 @@ const canUseRole = async (owner: Member, role: string) => {
 export const isUpdateOnlyAccess = (access: ApiKeyAccess) =>
 	access.type === "role" && access.role === API_KEY_UPDATE_ONLY_ROLE;
 
+/**
+ * Stored as a custom role that doesn't exist, so a Dokploy version that doesn't
+ * know these keys rejects them. Only the create-db-snapshot-key command makes them.
+ */
+export const isDbSnapshotAccess = (access: ApiKeyAccess) =>
+	access.type === "role" && access.role === API_KEY_DB_SNAPSHOT_ROLE;
+
 const memberRoleFor = (access: ApiKeyAccess) => {
 	switch (access.type) {
 		case "readOnly":
@@ -129,6 +137,7 @@ export const restrictApiKey = async (
 	if (
 		access.type === "role" &&
 		!isUpdateOnlyAccess(access) &&
+		!isDbSnapshotAccess(access) &&
 		!(await canUseRole(owner, access.role))
 	) {
 		return null;
