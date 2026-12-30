@@ -9,7 +9,10 @@ import {
 	server,
 	type user,
 } from "@dokploy/server/db/schema";
-import { API_KEY_READ_ONLY_ROLE } from "@dokploy/server/lib/access-control";
+import {
+	API_KEY_READ_ONLY_ROLE,
+	API_KEY_UPDATE_ONLY_ROLE,
+} from "@dokploy/server/lib/access-control";
 import {
 	type ApiKeyAccess,
 	type ApiKeyResources,
@@ -95,6 +98,14 @@ const canUseRole = async (owner: Member, role: string) => {
 	return !!customRole;
 };
 
+/**
+ * Stored as a custom role that doesn't exist, so a Dokploy version that doesn't
+ * know these keys rejects them. A new access type would make it an owner's key.
+ * Only the create-update-only-key command makes them.
+ */
+export const isUpdateOnlyAccess = (access: ApiKeyAccess) =>
+	access.type === "role" && access.role === API_KEY_UPDATE_ONLY_ROLE;
+
 const memberRoleFor = (access: ApiKeyAccess) => {
 	switch (access.type) {
 		case "readOnly":
@@ -115,7 +126,11 @@ export const restrictApiKey = async (
 	access: ApiKeyAccess,
 	owner: MemberWithUser,
 ): Promise<RestrictedApiKey | null> => {
-	if (access.type === "role" && !(await canUseRole(owner, access.role))) {
+	if (
+		access.type === "role" &&
+		!isUpdateOnlyAccess(access) &&
+		!(await canUseRole(owner, access.role))
+	) {
 		return null;
 	}
 	const accessible = await findAccessibleResources(owner);

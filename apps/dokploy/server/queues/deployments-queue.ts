@@ -40,6 +40,7 @@ export const processDeploymentJob = async (job: InMemoryJob) => {
 			} else if (job.data.type === "deploy") {
 				await deployApplication({
 					applicationId: job.data.applicationId,
+					deploymentId: job.data.deploymentId,
 					titleLog: job.data.titleLog,
 					descriptionLog: job.data.descriptionLog,
 				});
@@ -60,6 +61,7 @@ export const processDeploymentJob = async (job: InMemoryJob) => {
 			if (job.data.type === "deploy") {
 				await deployCompose({
 					composeId: job.data.composeId,
+					deploymentId: job.data.deploymentId,
 					titleLog: job.data.titleLog,
 					descriptionLog: job.data.descriptionLog,
 					freshVolumes: job.data.freshVolumes,

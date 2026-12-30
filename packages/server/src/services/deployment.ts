@@ -128,7 +128,7 @@ export const createDeployment = async (
 	deployment: Omit<
 		z.infer<typeof apiCreateDeployment>,
 		"deploymentId" | "createdAt" | "status" | "logPath"
-	>,
+	> & { deploymentId?: string },
 ) => {
 	const application = await findApplicationById(deployment.applicationId);
 	await removeLastTenDeployments(
@@ -164,6 +164,7 @@ export const createDeployment = async (
 		const deploymentCreate = await db
 			.insert(deployments)
 			.values({
+				deploymentId: deployment.deploymentId,
 				applicationId: deployment.applicationId,
 				title: deployment.title || "Deployment",
 				status: "running",
@@ -186,6 +187,7 @@ export const createDeployment = async (
 		await db
 			.insert(deployments)
 			.values({
+				deploymentId: deployment.deploymentId,
 				applicationId: deployment.applicationId,
 				title: deployment.title || "Deployment",
 				status: "error",
@@ -292,7 +294,7 @@ export const createDeploymentCompose = async (
 	deployment: Omit<
 		z.infer<typeof apiCreateDeploymentCompose>,
 		"deploymentId" | "createdAt" | "status" | "logPath"
-	>,
+	> & { deploymentId?: string },
 ) => {
 	const compose = await findComposeById(deployment.composeId);
 	await removeLastTenDeployments(
@@ -325,6 +327,7 @@ echo "Initializing deployment\n" >> ${logFilePath};
 		const deploymentCreate = await db
 			.insert(deployments)
 			.values({
+				deploymentId: deployment.deploymentId,
 				composeId: deployment.composeId,
 				title: deployment.title || "Deployment",
 				description: deployment.description || "",
@@ -344,6 +347,7 @@ echo "Initializing deployment\n" >> ${logFilePath};
 		await db
 			.insert(deployments)
 			.values({
+				deploymentId: deployment.deploymentId,
 				composeId: deployment.composeId,
 				title: deployment.title || "Deployment",
 				status: "error",

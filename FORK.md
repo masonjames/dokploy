@@ -28,7 +28,7 @@ as it does upstream, so a server can use either one.
 | Deployments | A lane for deploying an image pinned by digest, with a check that the running revision is the expected one |
 | Teardown | Compose and stack teardown that verifies what it removed, including web server routes |
 | Builds | An admission check for host build capacity before a build starts |
-| Access | Administrator-only API keys and a built-in read-only role for release observation |
+| Access | Administrator-only API keys, a built-in read-only role for release observation, and [update-only keys](docs/operations/update-only-key.md) that can only change the image of the services they name |
 | Health | Recognizes health checks defined in the image, and reports when runtime health evidence is unavailable |
 | Release tooling | A release pipeline that pins its actions, scans images before publication and patches flagged dependencies |
 
