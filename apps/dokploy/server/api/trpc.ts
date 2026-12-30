@@ -22,6 +22,7 @@ import {
 } from "@dokploy/server/lib/audit-stream";
 import { validateApiRequest } from "@dokploy/server/lib/auth";
 import {
+	isUpdateOnlyAccess,
 	type RestrictedApiKey,
 	runWithApiKey,
 } from "@dokploy/server/services/api-key-access";
@@ -312,10 +313,25 @@ const PATHS_CLOSED_TO_READ_ONLY_API_KEYS = new Set([
 	"mounts.readFileContent",
 ]);
 
+const PATHS_OPEN_TO_UPDATE_ONLY_API_KEYS = new Set([
+	"serviceImage.update",
+	"serviceImage.status",
+]);
+
 const restrictedApiKeyProcedure = delegatedAccessProcedure.use(
 	async ({ ctx, path, type, next }) => {
 		const apiKey = ctx.session?.restrictedApiKey;
 		if (!apiKey) return next();
+
+		if (
+			isUpdateOnlyAccess(apiKey.access) &&
+			!PATHS_OPEN_TO_UPDATE_ONLY_API_KEYS.has(path)
+		) {
+			throw new TRPCError({
+				code: "FORBIDDEN",
+				message: "This action is not available to update-only API keys",
+			});
+		}
 
 		if (
 			!PATHS_OPEN_TO_RESTRICTED_API_KEYS.has(path) &&
