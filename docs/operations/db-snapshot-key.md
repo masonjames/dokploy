@@ -36,21 +36,37 @@ in `x-api-key`. The same procedures are also available over tRPC under
 
 - `POST /api/dbSnapshot.create` — optional `{ "snapshotId": "sw-snap-..." }`
   (regex `^[a-z0-9][a-z0-9-]{7,63}$`). Returns
-  `{ snapshotId, sha256, bytes, createdAt, postgresSystemId }`.
+  `{ snapshotId, sha256, bytes, createdAt, postgresSystemId, dokployVersion? }`.
+  `dokployVersion` is informational only and is never enforced on restore, so
+  pre-upgrade snapshots can always be restored during a rollback.
 - `GET /api/dbSnapshot.list` — returns `{ snapshots: [...] }`, sorted newest
   first, metadata only.
 - `POST /api/dbSnapshot.restore` — `{ "snapshotId": "...", "expectedSha256": "..." }`.
   Verifies file size, `PGDMP` magic, SHA-256 against both metadata and
   `expectedSha256`, and matching `postgresSystemId`, terminates other backend
-  connections to `dokploy`, then restores inside one PostgreSQL transaction
-  (`BEGIN; ... COMMIT;`, sending `ROLLBACK;` on `pg_restore` failure). Returns
+  connections to `dokploy`, drops all non-system schemas inside one PostgreSQL
+  transaction (`BEGIN; ... COMMIT;`, sending `ROLLBACK;` on `pg_restore`
+  failure), recreates `public`, and restores the dump. Returns
   `{ restored: true, snapshotId, sha256 }`.
 - `POST /api/dbSnapshot.delete` — `{ "snapshotId": "..." }`. Idempotent;
   returns `{ deleted, snapshotId }`.
 
+## Storage and operational caveats
+
 Snapshots are stored in `DOKPLOY_DB_SNAPSHOT_DIR` (default
-`<BASE_PATH>/db-snapshots`) with directory mode `0700`, file mode `0600`,
-symlink rejection, and lock serialization. Only a `dbSnapshot` key or a
-non-OAuth instance owner session may call these procedures; `readOnly`,
-`updateOnly`, `custom` restricted keys, non-owners, and connected OAuth apps
-are refused.
+`<BASE_PATH>/db-snapshots`, i.e. `/etc/dokploy/db-snapshots` in production,
+which is host-persistent across Dokploy container replacements) with directory
+mode `0700`, file mode `0600`, symlink rejection, and lock serialization. Only
+the current instance owner's `dbSnapshot` key or a non-OAuth instance owner
+session may call these procedures; transferred/demoted owners' old keys,
+`readOnly`, `updateOnly`, `custom` restricted keys, non-owners, and connected
+OAuth apps are refused.
+
+- **Restore is disruptive:** it terminates all other active PostgreSQL
+  connections to `dokploy` and replaces every non-system schema.
+- **Restart/reload Dokploy after restoring a pre-upgrade snapshot:** Dokploy
+  caches state in memory and runs migrations on startup, so restart the Dokploy
+  container/service after rolling back the database to an earlier schema.
+- **Credentials and keys revert to snapshot time:** restoring resurrects
+  credentials, active sessions, and API keys that existed when the snapshot was
+  taken, and can remove or invalidate the DB-snapshot key created after it.

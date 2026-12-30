@@ -177,7 +177,10 @@ export const assertCanGrantApiKeyAccess = async (
 	owner: Member,
 	access: ApiKeyAccess,
 ) => {
-	if (access.type === "role" && !(await canUseRole(owner, access.role))) {
+	if (
+		access.type === "role" &&
+		(isDbSnapshotAccess(access) || !(await canUseRole(owner, access.role)))
+	) {
 		throw new TRPCError({
 			code: "FORBIDDEN",
 			message:

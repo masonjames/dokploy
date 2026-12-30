@@ -22,6 +22,7 @@ import {
 	listDatabaseSnapshots,
 	restoreDatabaseSnapshot,
 } from "@dokploy/server/services/db-snapshot";
+import { generateOpenApiDocument } from "@dokploy/trpc-openapi";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -80,6 +81,8 @@ vi.mock("@dokploy/server/services/replacements/license-key", () => ({
 const { assertCanGrantApiKeyAccess, isDbSnapshotAccess, restrictApiKey } =
 	await import("@dokploy/server/services/api-key-access");
 const { appRouter } = await import("@/server/api/root");
+const { dbSnapshotRouter } = await import("@/server/api/routers/db-snapshot");
+const { createTRPCRouter } = await import("@/server/api/trpc");
 
 const makeRestrictedCaller = async (
 	access:
@@ -447,6 +450,41 @@ describe("DB-snapshot API keys access control", () => {
 		await callAll(oauthOwner);
 	});
 
+	it("refuses an old dbSnapshot key when its user is no longer the instance owner", async () => {
+		mocks.ownerId = "user-2";
+		const caller = await makeDbSnapshotKeyCaller();
+		expect(caller).not.toBeNull();
+		const id = "sw-snap-12345678";
+		const hash = "a".repeat(64);
+		await expect(
+			caller!.dbSnapshot.create({ snapshotId: id }),
+		).rejects.toMatchObject({ code: "FORBIDDEN" });
+		await expect(caller!.dbSnapshot.list()).rejects.toMatchObject({
+			code: "FORBIDDEN",
+		});
+		await expect(
+			caller!.dbSnapshot.restore({ snapshotId: id, expectedSha256: hash }),
+		).rejects.toMatchObject({ code: "FORBIDDEN" });
+		await expect(
+			caller!.dbSnapshot.delete({ snapshotId: id }),
+		).rejects.toMatchObject({ code: "FORBIDDEN" });
+	});
+
+	it("exposes the four /dbSnapshot.* paths with expected methods in OpenAPI", () => {
+		const doc = generateOpenApiDocument(
+			createTRPCRouter({ dbSnapshot: dbSnapshotRouter }),
+			{
+				title: "Dokploy",
+				version: "test",
+				baseUrl: "http://localhost:3000/api",
+			},
+		);
+		expect(doc.paths?.["/dbSnapshot.create"]?.post).toBeDefined();
+		expect(doc.paths?.["/dbSnapshot.list"]?.get).toBeDefined();
+		expect(doc.paths?.["/dbSnapshot.restore"]?.post).toBeDefined();
+		expect(doc.paths?.["/dbSnapshot.delete"]?.post).toBeDefined();
+	});
+
 	it("allows the instance owner session to list snapshots when directory does not exist", async () => {
 		const prev = process.env.DOKPLOY_DB_SNAPSHOT_DIR;
 		const dir = await mkdtemp(join(tmpdir(), "dokploy-snap-missing-"));
@@ -476,11 +514,17 @@ describe("db-snapshot service", () => {
 		await rm(dir, { recursive: true, force: true });
 	});
 
-	it("creates a snapshot with 0700 dir, 0600 files, no temp leftovers, and lists metadata only", async () => {
+	it("creates a snapshot with 0700 dir, 0600 files, dokployVersion, no temp leftovers, and lists metadata only", async () => {
 		const { runner } = createFakeRunner();
 		const created = await createDatabaseSnapshot(
 			{ snapshotId: "sw-snap-00000001" },
-			{ dir, runner, isCloud: false, isDemo: false },
+			{
+				dir,
+				runner,
+				isCloud: false,
+				isDemo: false,
+				dokployVersion: "v0.32.1",
+			},
 		);
 
 		expect(created).toMatchObject({
@@ -488,6 +532,7 @@ describe("db-snapshot service", () => {
 			sha256: sha256Hex(VALID_DUMP),
 			bytes: VALID_DUMP.length,
 			postgresSystemId: "7391827364519283746",
+			dokployVersion: "v0.32.1",
 		});
 		expect(Date.parse(created.createdAt)).not.toBeNaN();
 
@@ -523,6 +568,52 @@ describe("db-snapshot service", () => {
 				{ dir, runner, isCloud: false, isDemo: false },
 			),
 		).rejects.toMatchObject({ code: "CONFLICT" });
+	});
+
+	it("kills pg_dump when the dump stream fails mid-transfer and cleans up temp files", async () => {
+		let dumpKilled = false;
+		const { runner } = createFakeRunner();
+		const failingRunner: DbSnapshotRunner = {
+			exec: runner.exec,
+			spawn(args) {
+				if (args.includes("pg_dump")) {
+					let resolveDone: (code: number) => void = () => {};
+					const done = new Promise<number>((resolve) => {
+						resolveDone = resolve;
+					});
+					const stdout = new Readable({
+						read() {
+							this.push(Buffer.from("PGDMP"));
+							this.destroy(new Error("simulated ENOSPC / stream failure"));
+						},
+					});
+					return {
+						stdin: new Writable({
+							write(_chunk, _encoding, callback) {
+								callback();
+							},
+						}),
+						stdout,
+						done,
+						kill: () => {
+							dumpKilled = true;
+							resolveDone(137);
+						},
+					};
+				}
+				return runner.spawn(args);
+			},
+		};
+
+		await expect(
+			createDatabaseSnapshot(
+				{ snapshotId: "sw-snap-killdump" },
+				{ dir, runner: failingRunner, isCloud: false, isDemo: false },
+			),
+		).rejects.toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
+
+		expect(dumpKilled).toBe(true);
+		expect(await readdir(dir)).toEqual([]);
 	});
 
 	it("cleans up temp files when PGDMP magic is invalid or pg_restore --list fails", async () => {
@@ -587,9 +678,55 @@ describe("db-snapshot service", () => {
 		expect(state.psqlReceived).toHaveLength(1);
 		const sql = state.psqlReceived[0]!;
 		expect(sql.startsWith("BEGIN;\nSET LOCAL lock_timeout = '30s';\nSET LOCAL statement_timeout = '540s';\n")).toBe(true);
+		expect(DOKPLOY_RESET_SQL).toContain("pg_namespace");
+		expect(DOKPLOY_RESET_SQL).toContain("nspname NOT LIKE 'pg\\_%'");
+		expect(DOKPLOY_RESET_SQL).toContain("nspname <> 'information_schema'");
+		expect(DOKPLOY_RESET_SQL).toContain("DROP SCHEMA %I CASCADE");
+		expect(DOKPLOY_RESET_SQL).toContain("CREATE SCHEMA public;");
 		expect(sql).toContain(DOKPLOY_RESET_SQL);
 		expect(sql).toContain("CREATE TABLE example (id int);");
 		expect(sql.endsWith("\nCOMMIT;\n")).toBe(true);
+	});
+
+	it("restores pre-upgrade snapshots with missing or different dokployVersion", async () => {
+		const { runner } = createFakeRunner();
+		const created = await createDatabaseSnapshot(
+			{ snapshotId: "sw-snap-preupgr1" },
+			{
+				dir,
+				runner,
+				isCloud: false,
+				isDemo: false,
+				dokployVersion: "v0.31.0",
+			},
+		);
+		expect(
+			await restoreDatabaseSnapshot(
+				{ snapshotId: created.snapshotId, expectedSha256: created.sha256 },
+				{
+					dir,
+					runner,
+					isCloud: false,
+					isDemo: false,
+					dokployVersion: "v0.32.1",
+				},
+			),
+		).toMatchObject({ restored: true, snapshotId: created.snapshotId });
+
+		const jsonPath = join(dir, `${created.snapshotId}.json`);
+		const parsed = JSON.parse(await readFile(jsonPath, "utf8")) as Record<
+			string,
+			unknown
+		>;
+		delete parsed.dokployVersion;
+		await writeFile(jsonPath, JSON.stringify(parsed));
+
+		expect(
+			await restoreDatabaseSnapshot(
+				{ snapshotId: created.snapshotId, expectedSha256: created.sha256 },
+				{ dir, runner, isCloud: false, isDemo: false },
+			),
+		).toMatchObject({ restored: true, snapshotId: created.snapshotId });
 	});
 
 	it("refuses restore on checksum mismatch, tampered dump, or postgresSystemId mismatch", async () => {
@@ -639,11 +776,36 @@ describe("db-snapshot service", () => {
 				{ snapshotId: created.snapshotId, expectedSha256: created.sha256 },
 				{ dir, runner: failRestore.runner, isCloud: false, isDemo: false },
 			),
-		).rejects.toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
+		).rejects.toMatchObject({
+			code: "INTERNAL_SERVER_ERROR",
+			message: "Failed to read database snapshot during restore",
+		});
 
 		expect(failRestore.state.psqlReceived).toHaveLength(1);
 		expect(failRestore.state.psqlReceived[0]).toContain("\nROLLBACK;\n");
 		expect(failRestore.state.psqlReceived[0]).not.toContain("\nCOMMIT;\n");
+	});
+
+	it("prefers transaction failure error when both psql and pg_restore exit non-zero", async () => {
+		const createFake = createFakeRunner();
+		const created = await createDatabaseSnapshot(
+			{ snapshotId: "sw-snap-psqlfail" },
+			{ dir, runner: createFake.runner, isCloud: false, isDemo: false },
+		);
+
+		const bothFail = createFakeRunner({
+			restoreExitCode: 137,
+			psqlExitCode: 3,
+		});
+		await expect(
+			restoreDatabaseSnapshot(
+				{ snapshotId: created.snapshotId, expectedSha256: created.sha256 },
+				{ dir, runner: bothFail.runner, isCloud: false, isDemo: false },
+			),
+		).rejects.toMatchObject({
+			code: "INTERNAL_SERVER_ERROR",
+			message: "Database snapshot restore transaction failed",
+		});
 	});
 
 	it("refuses symlinked artifacts and skips symlinked entries in list", async () => {

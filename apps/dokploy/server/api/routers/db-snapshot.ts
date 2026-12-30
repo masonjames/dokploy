@@ -10,19 +10,21 @@ import {
 	restoreDatabaseSnapshotInputSchema,
 } from "@dokploy/server";
 import { TRPCError } from "@trpc/server";
+import packageInfo from "../../../package.json";
 import { createTRPCRouter, selfHostedProcedure } from "../trpc";
 
 const dbSnapshotCallerProcedure = selfHostedProcedure.use(
 	async ({ ctx, next }) => {
 		const apiKey = ctx.session.restrictedApiKey;
-		const allowed = apiKey
-			? isDbSnapshotAccess(apiKey.access)
-			: !ctx.session.oauthClientId && (await isInstanceOwner(ctx.user.id));
+		const allowed =
+			(apiKey
+				? isDbSnapshotAccess(apiKey.access)
+				: !ctx.session.oauthClientId) && (await isInstanceOwner(ctx.user.id));
 		if (!allowed) {
 			throw new TRPCError({
 				code: "FORBIDDEN",
 				message:
-					"Only the instance owner or a DB-snapshot API key can do this",
+					"Only the instance owner or an owner's DB-snapshot API key can do this",
 			});
 		}
 		return next();
@@ -32,7 +34,11 @@ const dbSnapshotCallerProcedure = selfHostedProcedure.use(
 export const dbSnapshotRouter = createTRPCRouter({
 	create: dbSnapshotCallerProcedure
 		.input(createDatabaseSnapshotInputSchema)
-		.mutation(({ input }) => createDatabaseSnapshot(input ?? {})),
+		.mutation(({ input }) =>
+			createDatabaseSnapshot(input ?? {}, {
+				dokployVersion: packageInfo.version,
+			}),
+		),
 
 	list: dbSnapshotCallerProcedure.query(() => listDatabaseSnapshots()),
 

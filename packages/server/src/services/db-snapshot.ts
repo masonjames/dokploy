@@ -47,6 +47,7 @@ export const databaseSnapshotMetadataSchema = z
 		bytes: z.number().int().positive(),
 		createdAt: z.string().min(1),
 		postgresSystemId: z.string().regex(/^[0-9]+$/),
+		dokployVersion: z.string().min(1).optional(),
 	})
 	.strict();
 
@@ -76,6 +77,7 @@ export interface DbSnapshotOptions {
 	runner?: DbSnapshotRunner;
 	isCloud?: boolean;
 	isDemo?: boolean;
+	dokployVersion?: string;
 	staleLockMs?: number;
 	commandTimeoutMs?: number;
 	restoreTimeoutMs?: number;
@@ -92,11 +94,8 @@ const LOCK_FILE_NAME = ".lock";
 const CONTAINER_ID_REGEX = /^[0-9a-f]{12,64}$/;
 const POSTGRES_SYSTEM_ID_REGEX = /^[0-9]+$/;
 
-export const DOKPLOY_RESET_SQL = [
-	"DROP SCHEMA IF EXISTS public CASCADE;",
-	"CREATE SCHEMA public;",
-	"DROP SCHEMA IF EXISTS drizzle CASCADE;",
-].join("\n");
+export const DOKPLOY_RESET_SQL =
+	"DO $$ DECLARE s text; BEGIN FOR s IN SELECT nspname FROM pg_namespace WHERE nspname NOT LIKE 'pg\\_%' AND nspname <> 'information_schema' LOOP EXECUTE format('DROP SCHEMA %I CASCADE', s); END LOOP; CREATE SCHEMA public; END $$;";
 
 const refuse = (message: string, code: TRPCError["code"] = "BAD_REQUEST") =>
 	new TRPCError({ code, message });
@@ -248,11 +247,19 @@ const assertDirectoryIsReal = async (dir: string): Promise<boolean> => {
 
 const ensureSnapshotDir = async (dir: string): Promise<string> => {
 	const exists = await assertDirectoryIsReal(dir);
-	if (!exists) {
-		await mkdir(dir, { recursive: true, mode: 0o700 });
-		await assertDirectoryIsReal(dir);
+	try {
+		if (!exists) {
+			await mkdir(dir, { recursive: true, mode: 0o700 });
+			await assertDirectoryIsReal(dir);
+		}
+		await chmod(dir, 0o700);
+	} catch (error) {
+		if (error instanceof TRPCError) throw error;
+		throw refuse(
+			"Unable to prepare snapshot directory",
+			"INTERNAL_SERVER_ERROR",
+		);
 	}
-	await chmod(dir, 0o700);
 	return dir;
 };
 
@@ -381,8 +388,17 @@ const withSnapshotLock = async <T>(
 	});
 };
 
+const readSnapshotDir = async (dir: string): Promise<string[]> => {
+	try {
+		return await readdir(dir);
+	} catch (error) {
+		if (error instanceof TRPCError) throw error;
+		throw refuse("Unable to list snapshot directory", "INTERNAL_SERVER_ERROR");
+	}
+};
+
 const sweepTempFiles = async (dir: string) => {
-	const entries = await readdir(dir);
+	const entries = await readSnapshotDir(dir);
 	for (const entry of entries) {
 		if (!entry.startsWith(TMP_PREFIX)) continue;
 		await unlink(join(dir, entry)).catch(() => {});
@@ -469,7 +485,12 @@ const inspectOpenDump = async (
 	let bytes = 0;
 
 	while (true) {
-		const { bytesRead } = await handle.read(buf, 0, buf.length, bytes);
+		let bytesRead: number;
+		try {
+			({ bytesRead } = await handle.read(buf, 0, buf.length, bytes));
+		} catch {
+			throw refuse("Unable to read snapshot artifact", "INTERNAL_SERVER_ERROR");
+		}
 		if (bytesRead === 0) break;
 		const chunk = buf.subarray(0, bytesRead);
 		hash.update(chunk);
@@ -669,8 +690,9 @@ export const createDatabaseSnapshot = async (
 					"dokploy",
 				]);
 
+				let dumpExited = false;
 				const dumpTimer = setTimeout(() => {
-					dumpProc.kill("SIGKILL");
+					if (!dumpExited) dumpProc.kill("SIGKILL");
 				}, commandTimeoutMs * 2);
 				dumpTimer.unref?.();
 
@@ -692,12 +714,18 @@ export const createDatabaseSnapshot = async (
 						}
 						bytes += chunk.length;
 					}
-					const exitCode = await dumpProc.done;
+					const exitCode = await dumpProc.done.finally(() => {
+						dumpExited = true;
+					});
 					if (exitCode !== 0) {
 						throw refuse("Database dump failed", "INTERNAL_SERVER_ERROR");
 					}
 				} finally {
 					clearTimeout(dumpTimer);
+					if (!dumpExited) {
+						dumpProc.kill("SIGKILL");
+						await dumpProc.done.catch(() => {});
+					}
 				}
 
 				if (
@@ -729,8 +757,9 @@ export const createDatabaseSnapshot = async (
 					"pg_restore",
 					"--list",
 				]);
+				let listExited = false;
 				const listTimer = setTimeout(() => {
-					listProc.kill("SIGKILL");
+					if (!listExited) listProc.kill("SIGKILL");
 				}, commandTimeoutMs);
 				listTimer.unref?.();
 
@@ -741,7 +770,9 @@ export const createDatabaseSnapshot = async (
 						() => {},
 					);
 					await endWritable(listProc.stdin);
-					const listExit = await listProc.done;
+					const listExit = await listProc.done.finally(() => {
+						listExited = true;
+					});
 					if (listExit !== 0) {
 						throw refuse(
 							"Database dump failed archive verification",
@@ -750,6 +781,10 @@ export const createDatabaseSnapshot = async (
 					}
 				} finally {
 					clearTimeout(listTimer);
+					if (!listExited) {
+						listProc.kill("SIGKILL");
+						await listProc.done.catch(() => {});
+					}
 				}
 			} finally {
 				await verifyHandle.close().catch(() => {});
@@ -761,6 +796,9 @@ export const createDatabaseSnapshot = async (
 				bytes,
 				createdAt: new Date().toISOString(),
 				postgresSystemId,
+				...(options?.dokployVersion && {
+					dokployVersion: options.dokployVersion,
+				}),
 			};
 
 			const tmpJsonHandle = await open(tmpJsonPath, createFlags, 0o600);
@@ -804,7 +842,7 @@ export const listDatabaseSnapshots = async (
 	if (!exists) {
 		return { snapshots: [] };
 	}
-	const entries = await readdir(dir);
+	const entries = await readSnapshotDir(dir);
 	const snapshots: DatabaseSnapshotMetadata[] = [];
 
 	for (const entry of entries) {
@@ -952,6 +990,8 @@ export const restoreDatabaseSnapshot = async (
 			);
 
 			try {
+				// pg_restore -f - resets statement_timeout/lock_timeout to 0 after DROP SCHEMA,
+				// so the 600s process kill timer above is the real overall bound.
 				const preamble = `BEGIN;\nSET LOCAL lock_timeout = '30s';\nSET LOCAL statement_timeout = '540s';\n${DOKPLOY_RESET_SQL}\n`;
 				await writeAll(psql.stdin, Buffer.from(preamble, "utf8"));
 
@@ -988,15 +1028,11 @@ export const restoreDatabaseSnapshot = async (
 					await writeAll(psql.stdin, Buffer.from("\nROLLBACK;\n", "utf8")).catch(
 						() => {},
 					);
-					await endWritable(psql.stdin);
-					await psql.done.catch(() => {});
-					throw refuse(
-						"Failed to read database snapshot during restore",
-						"INTERNAL_SERVER_ERROR",
+				} else {
+					await writeAll(psql.stdin, Buffer.from("\nCOMMIT;\n", "utf8")).catch(
+						() => {},
 					);
 				}
-
-				await writeAll(psql.stdin, Buffer.from("\nCOMMIT;\n", "utf8"));
 				await endWritable(psql.stdin);
 				const psqlExit = await psql.done;
 
@@ -1007,9 +1043,18 @@ export const restoreDatabaseSnapshot = async (
 					);
 				}
 
+				// Check psql first so a lock_timeout or dropped DB connection reports
+				// a transaction failure rather than a misleading archive read error.
 				if (psqlExit !== 0) {
 					throw refuse(
 						"Database snapshot restore transaction failed",
+						"INTERNAL_SERVER_ERROR",
+					);
+				}
+
+				if (restoreExit !== 0) {
+					throw refuse(
+						"Failed to read database snapshot during restore",
 						"INTERNAL_SERVER_ERROR",
 					);
 				}
@@ -1051,16 +1096,30 @@ export const deleteDatabaseSnapshot = async (
 
 		let deleted = false;
 		if (jsonExists) {
-			await unlink(jsonPath).catch((err) => {
-				if (errnoCode(err) !== "ENOENT") throw err;
-			});
-			deleted = true;
+			try {
+				await unlink(jsonPath);
+				deleted = true;
+			} catch (err) {
+				if (errnoCode(err) !== "ENOENT") {
+					throw refuse(
+						"Unable to delete snapshot artifact",
+						"INTERNAL_SERVER_ERROR",
+					);
+				}
+			}
 		}
 		if (dumpExists) {
-			await unlink(dumpPath).catch((err) => {
-				if (errnoCode(err) !== "ENOENT") throw err;
-			});
-			deleted = true;
+			try {
+				await unlink(dumpPath);
+				deleted = true;
+			} catch (err) {
+				if (errnoCode(err) !== "ENOENT") {
+					throw refuse(
+						"Unable to delete snapshot artifact",
+						"INTERNAL_SERVER_ERROR",
+					);
+				}
+			}
 		}
 		return { deleted, snapshotId };
 	});
