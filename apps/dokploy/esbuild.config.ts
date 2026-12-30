@@ -73,6 +73,7 @@ await esbuild.build({
 		"create-read-only-key": "create-read-only-key.ts",
 		"create-update-only-key": "create-update-only-key.ts",
 		"create-db-snapshot-key": "create-db-snapshot-key.ts",
+		"restore-db-snapshot": "restore-db-snapshot.ts",
 		"migrate-auth-secret": "scripts/migrate-auth-secret.ts",
 	},
 	bundle: true,

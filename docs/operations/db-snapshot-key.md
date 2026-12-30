@@ -51,6 +51,21 @@ in `x-api-key`. The same procedures are also available over tRPC under
 - `POST /api/dbSnapshot.delete` — `{ "snapshotId": "..." }`. Idempotent;
   returns `{ deleted, snapshotId }`.
 
+## Offline crash-recovery restore
+
+If a migration leaves Dokploy unable to start (so the HTTP API is unavailable),
+run the offline CLI helper directly inside a container that has `/etc/dokploy`
+and Docker socket access — it skips `migration.mjs`, Drizzle startup, and the
+HTTP server:
+
+```bash
+docker exec <dokploy container> \
+  node dist-server/restore-db-snapshot.mjs <snapshotId> <expectedSha256>
+```
+
+It prints `{ "restored": true, "snapshotId": "...", "sha256": "..." }` to stdout
+and exits `0`, or prints a sanitized error message to stderr and exits `1`.
+
 ## Storage and operational caveats
 
 Snapshots are stored in `DOKPLOY_DB_SNAPSHOT_DIR` (default

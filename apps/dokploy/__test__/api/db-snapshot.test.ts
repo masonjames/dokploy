@@ -485,6 +485,29 @@ describe("DB-snapshot API keys access control", () => {
 		expect(doc.paths?.["/dbSnapshot.delete"]?.post).toBeDefined();
 	});
 
+	it("rejects unauthenticated calls to all four dbSnapshot.* procedures with UNAUTHORIZED", async () => {
+		const unauthCaller = appRouter.createCaller({
+			session: null,
+			user: null,
+			req: { headers: {} },
+			res: {},
+		} as never);
+		const id = "sw-snap-12345678";
+		const hash = "a".repeat(64);
+		await expect(
+			unauthCaller.dbSnapshot.create({ snapshotId: id }),
+		).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+		await expect(unauthCaller.dbSnapshot.list()).rejects.toMatchObject({
+			code: "UNAUTHORIZED",
+		});
+		await expect(
+			unauthCaller.dbSnapshot.restore({ snapshotId: id, expectedSha256: hash }),
+		).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+		await expect(
+			unauthCaller.dbSnapshot.delete({ snapshotId: id }),
+		).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+	});
+
 	it("allows the instance owner session to list snapshots when directory does not exist", async () => {
 		const prev = process.env.DOKPLOY_DB_SNAPSHOT_DIR;
 		const dir = await mkdtemp(join(tmpdir(), "dokploy-snap-missing-"));
