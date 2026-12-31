@@ -104,7 +104,7 @@ export const DOKPLOY_RESET_SQL =
 
 // Dokploy exits when it loses its release worker's connection, which would end
 // this restore too. That connection holds only an advisory lock.
-const TERMINATE_OTHERS_SQL = `SELECT pg_terminate_backend(pid) FROM pg_stat_activity a WHERE datname = 'dokploy' AND pid <> pg_backend_pid() AND NOT EXISTS (SELECT 1 FROM pg_locks l WHERE l.pid = a.pid AND l.locktype = 'advisory' AND l.classid = 0 AND l.objid = ${IMMUTABLE_RELEASE_WORKER_LOCK})`;
+export const TERMINATE_OTHERS_SQL = `SELECT pg_terminate_backend(pid) FROM pg_stat_activity a WHERE datname = 'dokploy' AND pid <> pg_backend_pid() AND NOT EXISTS (SELECT 1 FROM pg_locks l WHERE l.pid = a.pid AND l.locktype = 'advisory' AND l.classid = 0 AND l.objid = ${IMMUTABLE_RELEASE_WORKER_LOCK})`;
 
 const refuse = (message: string, code: TRPCError["code"] = "BAD_REQUEST") =>
 	new TRPCError({ code, message });
