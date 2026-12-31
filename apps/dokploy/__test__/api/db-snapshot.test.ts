@@ -52,7 +52,8 @@ vi.mock("@dokploy/server/db", () => {
 			}),
 		},
 		organizationRole: {
-			findFirst: async () => (mocks.customRoleFound ? { id: "r-1" } : undefined),
+			findFirst: async () =>
+				mocks.customRoleFound ? { id: "r-1" } : undefined,
 		},
 		projects: {
 			findMany: async () => [],
@@ -98,11 +99,15 @@ const makeRestrictedCaller = async (
 				};
 		  },
 ) => {
-	const key = await restrictApiKey("key-1", access as never, {
-		userId: "user-1",
-		organizationId: "org-1",
-		role: "owner",
-	} as never);
+	const key = await restrictApiKey(
+		"key-1",
+		access as never,
+		{
+			userId: "user-1",
+			organizationId: "org-1",
+			role: "owner",
+		} as never,
+	);
 	if (!key) return null;
 	return appRouter.createCaller({
 		session: {
@@ -692,15 +697,26 @@ describe("db-snapshot service", () => {
 		const terminateIdx = state.commands.findIndex((args) =>
 			args.some((a) => a.includes("pg_terminate_backend")),
 		);
-		const psqlSpawnIdx = state.commands.findIndex((args) =>
-			args.includes("psql") && !args.some((a) => a.includes("pg_control_system")) && !args.some((a) => a.includes("pg_terminate_backend")),
+		const psqlSpawnIdx = state.commands.findIndex(
+			(args) =>
+				args.includes("psql") &&
+				!args.some((a) => a.includes("pg_control_system")) &&
+				!args.some((a) => a.includes("pg_terminate_backend")),
 		);
 		expect(terminateIdx).toBeGreaterThan(-1);
+		// Dokploy exits when it loses this connection, and the restore with it.
+		expect(state.commands[terminateIdx]?.at(-1)).toContain(
+			"l.objid = 2026082701",
+		);
 		expect(psqlSpawnIdx).toBeGreaterThan(terminateIdx);
 
 		expect(state.psqlReceived).toHaveLength(1);
 		const sql = state.psqlReceived[0]!;
-		expect(sql.startsWith("BEGIN;\nSET LOCAL lock_timeout = '30s';\nSET LOCAL statement_timeout = '540s';\n")).toBe(true);
+		expect(
+			sql.startsWith(
+				"BEGIN;\nSET LOCAL lock_timeout = '30s';\nSET LOCAL statement_timeout = '540s';\n",
+			),
+		).toBe(true);
 		expect(DOKPLOY_RESET_SQL).toContain("pg_namespace");
 		expect(DOKPLOY_RESET_SQL).toContain("nspname NOT LIKE 'pg\\_%'");
 		expect(DOKPLOY_RESET_SQL).toContain("nspname <> 'information_schema'");
@@ -775,8 +791,7 @@ describe("db-snapshot service", () => {
 		).rejects.toMatchObject({ code: "CONFLICT" });
 
 		const tampered = Buffer.from(VALID_DUMP);
-		tampered[tampered.length - 1] =
-			(tampered[tampered.length - 1] ?? 0) ^ 0xff;
+		tampered[tampered.length - 1] = (tampered[tampered.length - 1] ?? 0) ^ 0xff;
 		await writeFile(join(dir, `${created.snapshotId}.dump`), tampered);
 		await expect(
 			restoreDatabaseSnapshot(
@@ -829,6 +844,78 @@ describe("db-snapshot service", () => {
 			code: "INTERNAL_SERVER_ERROR",
 			message: "Database snapshot restore transaction failed",
 		});
+	});
+
+	it("fails cleanly and releases the lock when psql dies during a restore", async () => {
+		const { runner } = createFakeRunner();
+		const created = await createDatabaseSnapshot(
+			{ snapshotId: "sw-snap-psqldies" },
+			{ dir, runner, isCloud: false, isDemo: false },
+		);
+		const target = {
+			snapshotId: created.snapshotId,
+			expectedSha256: created.sha256,
+		};
+
+		const unhandled: unknown[] = [];
+		const onUnhandled = (reason: unknown) => unhandled.push(reason);
+		process.on("unhandledRejection", onUnhandled);
+		try {
+			// A real pipe either reports EPIPE or is closed without any error.
+			for (const failure of [new Error("write EPIPE"), undefined]) {
+				const dying: DbSnapshotRunner = {
+					exec: runner.exec,
+					spawn(args) {
+						let exit: (code: number) => void = () => {};
+						const done = new Promise<number>((resolve) => {
+							exit = resolve;
+						});
+						if (args.includes("pg_restore")) {
+							return {
+								stdin: new Writable({
+									write: (_chunk, _encoding, callback) => callback(),
+								}),
+								stdout: Readable.from([Buffer.from("CREATE TABLE a ();\n")]),
+								done,
+								kill: () => void setTimeout(exit, 20, 137),
+							};
+						}
+						const stdin: Writable = new Writable({
+							highWaterMark: 1,
+							write(chunk, _encoding, callback) {
+								if (String(chunk).startsWith("BEGIN;")) return callback();
+								stdin.destroy(failure);
+								exit(2);
+							},
+						});
+						stdin.on("error", () => {});
+						return { stdin, stdout: Readable.from([]), done, kill: () => {} };
+					},
+				};
+				await expect(
+					restoreDatabaseSnapshot(target, {
+						dir,
+						runner: dying,
+						isCloud: false,
+						isDemo: false,
+					}),
+				).rejects.toMatchObject({
+					message: "Database snapshot restore transaction failed",
+				});
+			}
+		} finally {
+			process.off("unhandledRejection", onUnhandled);
+		}
+		expect(unhandled).toEqual([]);
+
+		await expect(
+			restoreDatabaseSnapshot(target, {
+				dir,
+				runner,
+				isCloud: false,
+				isDemo: false,
+			}),
+		).resolves.toMatchObject({ restored: true });
 	});
 
 	it("refuses symlinked artifacts and skips symlinked entries in list", async () => {

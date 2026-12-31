@@ -13,7 +13,12 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import type { Readable, Writable } from "node:stream";
-import { IS_CLOUD, IS_DEMO, paths } from "@dokploy/server/constants";
+import {
+	IMMUTABLE_RELEASE_WORKER_LOCK,
+	IS_CLOUD,
+	IS_DEMO,
+	paths,
+} from "@dokploy/server/constants";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
@@ -96,6 +101,10 @@ const POSTGRES_SYSTEM_ID_REGEX = /^[0-9]+$/;
 
 export const DOKPLOY_RESET_SQL =
 	"DO $$ DECLARE s text; BEGIN FOR s IN SELECT nspname FROM pg_namespace WHERE nspname NOT LIKE 'pg\\_%' AND nspname <> 'information_schema' LOOP EXECUTE format('DROP SCHEMA %I CASCADE', s); END LOOP; CREATE SCHEMA public; END $$;";
+
+// Dokploy exits when it loses its release worker's connection, which would end
+// this restore too. That connection holds only an advisory lock.
+const TERMINATE_OTHERS_SQL = `SELECT pg_terminate_backend(pid) FROM pg_stat_activity a WHERE datname = 'dokploy' AND pid <> pg_backend_pid() AND NOT EXISTS (SELECT 1 FROM pg_locks l WHERE l.pid = a.pid AND l.locktype = 'advisory' AND l.classid = 0 AND l.objid = ${IMMUTABLE_RELEASE_WORKER_LOCK})`;
 
 const refuse = (message: string, code: TRPCError["code"] = "BAD_REQUEST") =>
 	new TRPCError({ code, message });
@@ -202,6 +211,9 @@ const defaultDbSnapshotRunner: DbSnapshotRunner = {
 				resolve(code ?? 1);
 			});
 		});
+		// Callers await this only after streaming. Until then a failed start must
+		// not become an unhandled rejection, which ends restore-db-snapshot.
+		done.catch(() => {});
 		return {
 			stdin: child.stdin,
 			stdout: child.stdout,
@@ -241,7 +253,10 @@ const assertDirectoryIsReal = async (dir: string): Promise<boolean> => {
 	} catch (error) {
 		if (errnoCode(error) === "ENOENT") return false;
 		if (error instanceof TRPCError) throw error;
-		throw refuse("Unable to inspect snapshot directory", "INTERNAL_SERVER_ERROR");
+		throw refuse(
+			"Unable to inspect snapshot directory",
+			"INTERNAL_SERVER_ERROR",
+		);
 	}
 };
 
@@ -453,7 +468,10 @@ const readMetadataFile = async (
 			throw refuse("Snapshot metadata is invalid", "INTERNAL_SERVER_ERROR");
 		}
 		if (expectedId && validated.data.snapshotId !== expectedId) {
-			throw refuse("Snapshot metadata does not match ID", "INTERNAL_SERVER_ERROR");
+			throw refuse(
+				"Snapshot metadata does not match ID",
+				"INTERNAL_SERVER_ERROR",
+			);
 		}
 		return validated.data;
 	} finally {
@@ -471,7 +489,10 @@ const assertRegularIfExists = async (filePath: string) => {
 	} catch (error) {
 		if (errnoCode(error) === "ENOENT") return false;
 		if (error instanceof TRPCError) throw error;
-		throw refuse("Unable to inspect snapshot artifact", "INTERNAL_SERVER_ERROR");
+		throw refuse(
+			"Unable to inspect snapshot artifact",
+			"INTERNAL_SERVER_ERROR",
+		);
 	}
 };
 
@@ -515,22 +536,19 @@ const writeAll = (stream: Writable, chunk: Buffer): Promise<void> =>
 			resolve();
 			return;
 		}
-		const onError = (err: Error) => {
-			stream.removeListener("drain", onDrain);
-			reject(err);
+		const settle = (error?: Error) => {
+			stream.removeListener("error", settle);
+			stream.removeListener("drain", onDone);
+			stream.removeListener("close", onDone);
+			if (error) reject(error);
+			else resolve();
 		};
-		const onDrain = () => {
-			stream.removeListener("error", onError);
-			resolve();
-		};
-		stream.once("error", onError);
-		const ok = stream.write(chunk);
-		if (ok) {
-			stream.removeListener("error", onError);
-			resolve();
-		} else {
-			stream.once("drain", onDrain);
-		}
+		const onDone = () => settle();
+		stream.once("error", settle);
+		// Node closes the stdin of a process that exits without "drain" or "error".
+		stream.once("close", onDone);
+		if (stream.write(chunk)) onDone();
+		else stream.once("drain", onDone);
 	});
 
 const streamFileHandleToWritable = async (
@@ -584,7 +602,11 @@ const pinPostgresContainer = async (
 		.map((line) => line.trim())
 		.filter(Boolean);
 	const containerId = ids[0];
-	if (ids.length !== 1 || !containerId || !CONTAINER_ID_REGEX.test(containerId)) {
+	if (
+		ids.length !== 1 ||
+		!containerId ||
+		!CONTAINER_ID_REGEX.test(containerId)
+	) {
 		throw refuse(
 			"Expected exactly one running dokploy-postgres container",
 			"PRECONDITION_FAILED",
@@ -637,7 +659,8 @@ export const createDatabaseSnapshot = async (
 ): Promise<DatabaseSnapshotMetadata> => {
 	assertSelfHosted(options);
 	const parsed = createDatabaseSnapshotInputSchema.parse(input) ?? {};
-	const snapshotId = parsed.snapshotId ?? `sw-snap-${randomBytes(8).toString("hex")}`;
+	const snapshotId =
+		parsed.snapshotId ?? `sw-snap-${randomBytes(8).toString("hex")}`;
 	const runner = options?.runner ?? defaultDbSnapshotRunner;
 	const commandTimeoutMs =
 		options?.commandTimeoutMs ?? DEFAULT_COMMAND_TIMEOUT_MS;
@@ -935,7 +958,7 @@ export const restoreDatabaseSnapshot = async (
 					"ON_ERROR_STOP=1",
 					"-tAq",
 					"-c",
-					"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'dokploy' AND pid <> pg_backend_pid()",
+					TERMINATE_OTHERS_SQL,
 				],
 				commandTimeoutMs,
 			);
@@ -995,6 +1018,9 @@ export const restoreDatabaseSnapshot = async (
 				const preamble = `BEGIN;\nSET LOCAL lock_timeout = '30s';\nSET LOCAL statement_timeout = '540s';\n${DOKPLOY_RESET_SQL}\n`;
 				await writeAll(psql.stdin, Buffer.from(preamble, "utf8"));
 
+				// Caught here, not where it is awaited: psql can exit long before that,
+				// and an unhandled rejection ends restore-db-snapshot. psql's exit
+				// code reports the failure.
 				const pipePromise = (async () => {
 					for await (const rawChunk of pgRestore.stdout) {
 						const chunk = Buffer.isBuffer(rawChunk)
@@ -1003,7 +1029,7 @@ export const restoreDatabaseSnapshot = async (
 						if (chunk.length === 0) continue;
 						await writeAll(psql.stdin, chunk);
 					}
-				})();
+				})().catch(() => {});
 
 				await streamFileHandleToWritable(dumpHandle, pgRestore.stdin).catch(
 					() => {},
@@ -1014,7 +1040,7 @@ export const restoreDatabaseSnapshot = async (
 					pgRestore.done.finally(() => {
 						restoreDone = true;
 					}),
-					pipePromise.catch(() => {}),
+					pipePromise,
 				]);
 
 				if (timedOut) {
@@ -1025,9 +1051,10 @@ export const restoreDatabaseSnapshot = async (
 				}
 
 				if (restoreExit !== 0) {
-					await writeAll(psql.stdin, Buffer.from("\nROLLBACK;\n", "utf8")).catch(
-						() => {},
-					);
+					await writeAll(
+						psql.stdin,
+						Buffer.from("\nROLLBACK;\n", "utf8"),
+					).catch(() => {});
 				} else {
 					await writeAll(psql.stdin, Buffer.from("\nCOMMIT;\n", "utf8")).catch(
 						() => {},

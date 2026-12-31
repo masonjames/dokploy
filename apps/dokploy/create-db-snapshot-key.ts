@@ -4,8 +4,7 @@ import { apikey } from "@dokploy/server/db/schema";
 import { API_KEY_DB_SNAPSHOT_ROLE } from "@dokploy/server/lib/access-control";
 import { and, eq, ne, sql } from "drizzle-orm";
 
-const usage =
-	"Usage: pnpm run create-db-snapshot-key [--revoke] <name>";
+const usage = "Usage: pnpm run create-db-snapshot-key [--revoke] <name>";
 
 (async () => {
 	try {

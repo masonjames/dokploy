@@ -1,14 +1,14 @@
+import { isInstanceOwner } from "@dokploy/server";
+import { isDbSnapshotAccess } from "@dokploy/server/services/api-key-access";
 import {
 	createDatabaseSnapshot,
 	createDatabaseSnapshotInputSchema,
 	deleteDatabaseSnapshot,
 	deleteDatabaseSnapshotInputSchema,
-	isDbSnapshotAccess,
-	isInstanceOwner,
 	listDatabaseSnapshots,
 	restoreDatabaseSnapshot,
 	restoreDatabaseSnapshotInputSchema,
-} from "@dokploy/server";
+} from "@dokploy/server/services/db-snapshot";
 import { TRPCError } from "@trpc/server";
 import packageInfo from "../../../package.json";
 import { createTRPCRouter, selfHostedProcedure } from "../trpc";

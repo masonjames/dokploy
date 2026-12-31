@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { IMMUTABLE_RELEASE_WORKER_LOCK } from "@dokploy/server/constants";
 import { db } from "@dokploy/server/db";
 import { dbUrl } from "@dokploy/server/db/constants";
 import {
@@ -258,7 +259,6 @@ export const reconcileInterruptedImmutableImageDeployments = async () => {
 	return reconciled.length;
 };
 
-const IMMUTABLE_RELEASE_WORKER_LOCK = 2026082701;
 type ImmutableReleaseWorkerLease = {
 	client?: ReturnType<typeof postgres>;
 	acquisition?: Promise<number>;

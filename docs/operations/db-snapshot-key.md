@@ -91,7 +91,9 @@ session may call these procedures; transferred/demoted owners' old keys,
 OAuth apps are refused.
 
 - **Restore is disruptive:** it terminates all other active PostgreSQL
-  connections to `dokploy` and replaces every non-system schema.
+  connections to `dokploy`, except the one that holds Dokploy's release worker
+  lock, and replaces every non-system schema. Dokploy exits when it loses that
+  one.
 - **Restart/reload Dokploy after restoring a pre-upgrade snapshot:** Dokploy
   caches state in memory and runs migrations on startup, so restart the Dokploy
   container/service after rolling back the database to an earlier schema.
