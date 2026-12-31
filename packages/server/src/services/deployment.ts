@@ -61,7 +61,7 @@ export async function resolveServicePath(
 				return { href: null, label: "Application" };
 			}
 			return {
-				href: `/project/${app.environment.project.projectId}?environmentId=${app.environment.environmentId}&service=${app.applicationId}`,
+				href: `/project/${app.environment.project.projectId}?environmentId=${app.environment.environmentId}&service=${app.applicationId}&tab=deployments`,
 				label: "Application",
 			};
 		}
@@ -71,7 +71,7 @@ export async function resolveServicePath(
 				return { href: null, label: "Compose" };
 			}
 			return {
-				href: `/project/${comp.environment.project.projectId}?environmentId=${comp.environment.environmentId}&service=${comp.composeId}`,
+				href: `/project/${comp.environment.project.projectId}?environmentId=${comp.environment.environmentId}&service=${comp.composeId}&tab=deployments`,
 				label: "Compose",
 			};
 		}
@@ -128,7 +128,7 @@ export const createDeployment = async (
 	deployment: Omit<
 		z.infer<typeof apiCreateDeployment>,
 		"deploymentId" | "createdAt" | "status" | "logPath"
-	>,
+	> & { deploymentId?: string },
 ) => {
 	const application = await findApplicationById(deployment.applicationId);
 	await removeLastTenDeployments(
@@ -164,6 +164,7 @@ export const createDeployment = async (
 		const deploymentCreate = await db
 			.insert(deployments)
 			.values({
+				deploymentId: deployment.deploymentId,
 				applicationId: deployment.applicationId,
 				title: deployment.title || "Deployment",
 				status: "running",
@@ -186,6 +187,7 @@ export const createDeployment = async (
 		await db
 			.insert(deployments)
 			.values({
+				deploymentId: deployment.deploymentId,
 				applicationId: deployment.applicationId,
 				title: deployment.title || "Deployment",
 				status: "error",
@@ -292,7 +294,7 @@ export const createDeploymentCompose = async (
 	deployment: Omit<
 		z.infer<typeof apiCreateDeploymentCompose>,
 		"deploymentId" | "createdAt" | "status" | "logPath"
-	>,
+	> & { deploymentId?: string },
 ) => {
 	const compose = await findComposeById(deployment.composeId);
 	await removeLastTenDeployments(
@@ -325,6 +327,7 @@ echo "Initializing deployment\n" >> ${logFilePath};
 		const deploymentCreate = await db
 			.insert(deployments)
 			.values({
+				deploymentId: deployment.deploymentId,
 				composeId: deployment.composeId,
 				title: deployment.title || "Deployment",
 				description: deployment.description || "",
@@ -344,6 +347,7 @@ echo "Initializing deployment\n" >> ${logFilePath};
 		await db
 			.insert(deployments)
 			.values({
+				deploymentId: deployment.deploymentId,
 				composeId: deployment.composeId,
 				title: deployment.title || "Deployment",
 				status: "error",
@@ -920,6 +924,7 @@ async function getComposeIdsInOrg(
 export const findAllDeploymentsCentralized = async (
 	orgId: string,
 	accessedServices: string[] | null,
+	limit?: number,
 ) => {
 	if (accessedServices !== null && accessedServices.length === 0) {
 		return [];
@@ -948,6 +953,7 @@ export const findAllDeploymentsCentralized = async (
 	return db.query.deployments.findMany({
 		where: whereClause,
 		orderBy: desc(deployments.createdAt),
+		limit,
 		with: centralizedDeploymentsWith,
 	});
 };

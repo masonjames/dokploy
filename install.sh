@@ -13,7 +13,7 @@ DOCKER_VERSION=28.5.0
 POSTGRES_IMAGE=postgres:16
 # Keep equal to CADDY_IMAGE in packages/server/src/utils/caddy/caddyfile.ts.
 CADDY_IMAGE=caddy:2.11.9
-DOKPLOY_IMAGE=${DOKPLOY_IMAGE:-ghcr.io/masonjames/dokploy-caddy@sha256:29f851ba0242d8ee1529bfa432278e09324d3e063b49956bed20e73f5e6df040}
+DOKPLOY_IMAGE=${DOKPLOY_IMAGE:-ghcr.io/masonjames/dokploy-caddy@sha256:689bf9b34909c37cefecbc3591340797d4fcbf8538c9c0432b0037840f5eddae}
 ENDPOINT_MODE=${ENDPOINT_MODE:-vip}
 
 fail() {

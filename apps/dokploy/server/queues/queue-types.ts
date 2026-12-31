@@ -11,6 +11,8 @@ type DeployJob =
 			server?: boolean;
 			type: "deploy" | "redeploy";
 			applicationType: "application";
+			/** Set when the caller must know the deployment before it starts. */
+			deploymentId?: string;
 			serverId?: string;
 			releaseGuard?: ImmutableReleaseDeploymentGuard;
 	  }
@@ -21,6 +23,7 @@ type DeployJob =
 			server?: boolean;
 			type: "deploy" | "redeploy";
 			applicationType: "compose";
+			deploymentId?: string;
 			serverId?: string;
 			freshVolumes?: boolean;
 	  }

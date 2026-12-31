@@ -8,6 +8,7 @@ import { bitbucketRouter } from "./routers/bitbucket";
 import { certificateRouter } from "./routers/certificate";
 import { clusterRouter } from "./routers/cluster";
 import { composeRouter } from "./routers/compose";
+import { dbSnapshotRouter } from "./routers/db-snapshot";
 import { deploymentRouter } from "./routers/deployment";
 import { destinationRouter } from "./routers/destination";
 import { dnsProviderRouter } from "./routers/dns-provider";
@@ -54,6 +55,7 @@ import { securityRouter } from "./routers/security";
 import { sensitiveActionRouter } from "./routers/sensitive-action";
 import { serverRouter } from "./routers/server";
 import { serverSecurityRouter } from "./routers/server-security";
+import { serviceImageRouter } from "./routers/service-image";
 import { settingsRouter } from "./routers/settings";
 import { sshRouter } from "./routers/ssh-key";
 import { stripeRouter } from "./routers/stripe";
@@ -79,6 +81,7 @@ export const appRouter = createTRPCRouter({
 	certificates: certificateRouter,
 	cluster: clusterRouter,
 	compose: composeRouter,
+	dbSnapshot: dbSnapshotRouter,
 	deployment: deploymentRouter,
 	destination: destinationRouter,
 	dnsProvider: dnsProviderRouter,
@@ -110,6 +113,7 @@ export const appRouter = createTRPCRouter({
 	security: securityRouter,
 	server: serverRouter,
 	serverSecurity: serverSecurityRouter,
+	serviceImage: serviceImageRouter,
 	settings: settingsRouter,
 	sshKey: sshRouter,
 	stripe: stripeRouter,

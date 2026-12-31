@@ -34,6 +34,15 @@ export const createEnvironment = async (
 	return newEnvironment;
 };
 
+// Never the content of a file mount: it can hold secrets.
+const mountColumns = {
+	type: true,
+	volumeName: true,
+	hostPath: true,
+	filePath: true,
+	mountPath: true,
+} as const;
+
 export const findEnvironmentById = async (environmentId: string) => {
 	const environment = await db.query.environments.findFirst({
 		where: eq(environments.environmentId, environmentId),
@@ -48,6 +57,12 @@ export const findEnvironmentById = async (environmentId: string) => {
 		with: {
 			applications: {
 				with: {
+					mounts: { columns: mountColumns },
+					deployments: {
+						columns: { startedAt: true, status: true },
+						orderBy: (deployment, { desc }) => [desc(deployment.createdAt)],
+						limit: 1,
+					},
 					domains: {
 						columns: { host: true },
 						orderBy: (domain, { asc }) => [asc(domain.createdAt)],
@@ -68,10 +83,18 @@ export const findEnvironmentById = async (environmentId: string) => {
 					description: true,
 					serverId: true,
 					icon: true,
+					sourceType: true,
+					repository: true,
+					gitlabRepository: true,
+					bitbucketRepository: true,
+					giteaRepository: true,
+					azureDevopsRepository: true,
+					dockerImage: true,
 				},
 			},
 			mariadb: {
 				with: {
+					mounts: { columns: mountColumns },
 					server: {
 						columns: {
 							name: true,
@@ -90,6 +113,7 @@ export const findEnvironmentById = async (environmentId: string) => {
 			},
 			mongo: {
 				with: {
+					mounts: { columns: mountColumns },
 					server: {
 						columns: {
 							name: true,
@@ -108,6 +132,7 @@ export const findEnvironmentById = async (environmentId: string) => {
 			},
 			mysql: {
 				with: {
+					mounts: { columns: mountColumns },
 					server: {
 						columns: {
 							name: true,
@@ -126,6 +151,7 @@ export const findEnvironmentById = async (environmentId: string) => {
 			},
 			postgres: {
 				with: {
+					mounts: { columns: mountColumns },
 					server: {
 						columns: {
 							name: true,
@@ -144,6 +170,7 @@ export const findEnvironmentById = async (environmentId: string) => {
 			},
 			redis: {
 				with: {
+					mounts: { columns: mountColumns },
 					server: {
 						columns: {
 							name: true,
@@ -162,6 +189,12 @@ export const findEnvironmentById = async (environmentId: string) => {
 			},
 			compose: {
 				with: {
+					mounts: { columns: mountColumns },
+					deployments: {
+						columns: { startedAt: true, status: true },
+						orderBy: (deployment, { desc }) => [desc(deployment.createdAt)],
+						limit: 1,
+					},
 					domains: {
 						columns: { host: true },
 						orderBy: (domain, { asc }) => [asc(domain.createdAt)],
@@ -182,10 +215,17 @@ export const findEnvironmentById = async (environmentId: string) => {
 					description: true,
 					serverId: true,
 					icon: true,
+					sourceType: true,
+					repository: true,
+					gitlabRepository: true,
+					bitbucketRepository: true,
+					giteaRepository: true,
+					azureDevopsRepository: true,
 				},
 			},
 			libsql: {
 				with: {
+					mounts: { columns: mountColumns },
 					server: {
 						columns: {
 							name: true,

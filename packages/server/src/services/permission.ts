@@ -23,10 +23,14 @@ import { hasValidLicense } from "@dokploy/server/services/replacements/license-k
 import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import {
+	API_KEY_DB_SNAPSHOT_ROLE,
 	API_KEY_READ_ONLY_ROLE,
+	API_KEY_UPDATE_ONLY_ROLE,
 	ac,
 	adminRole,
+	apiKeyDbSnapshotRole,
 	apiKeyReadOnlyRole,
+	apiKeyUpdateOnlyRole,
 	enterpriseOnlyResources,
 	memberRole,
 	observerRole,
@@ -58,6 +62,8 @@ const staticRoles: Record<string, ReturnType<typeof ac.newRole>> = {
 	member: memberRole,
 	observer: observerRole,
 	[API_KEY_READ_ONLY_ROLE]: apiKeyReadOnlyRole,
+	[API_KEY_UPDATE_ONLY_ROLE]: apiKeyUpdateOnlyRole,
+	[API_KEY_DB_SNAPSHOT_ROLE]: apiKeyDbSnapshotRole,
 };
 
 const resolveRole = async (

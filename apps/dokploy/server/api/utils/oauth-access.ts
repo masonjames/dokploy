@@ -4,6 +4,7 @@
 const BLOCKED_ROUTERS = new Set([
 	"cloudServer",
 	"customRole",
+	"dbSnapshot",
 	"licenseKey",
 	"mcp",
 	"organization",
