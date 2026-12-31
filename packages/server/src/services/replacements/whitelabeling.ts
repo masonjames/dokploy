@@ -9,6 +9,10 @@ interface Branding {
 	logoLightUrl: string | null;
 	loginLogoUrl: string | null;
 	loginLogoLightUrl: string | null;
+	loginHeading?: string | null;
+	loginDescription?: string | null;
+	loginTagline?: string | null;
+	loginLogos?: string[];
 	errorPageTitle: string | null;
 	errorPageDescription: string | null;
 	footerText: string | null;
