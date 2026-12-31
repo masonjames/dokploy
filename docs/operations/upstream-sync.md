@@ -39,7 +39,8 @@ checks and opens a pull request.
 
 1. Merge the pull request with a merge commit. A squash loses the merge base, and
    the next sync would raise every conflict again.
-2. Build and scan the image. The checks above do not build it.
+2. Build the image and scan it with Trivy and Grype, which rate findings differently.
+   The checks above do not build it.
 3. Follow the platform-infra
    [candidate preflight](https://github.com/masonjames/platform-infra/blob/main/docs/runbooks/workflows/dokploy-fork-candidate-preflight.md)
    for the 72-hour cooldown and the migration rehearsal. Deployment needs its own
