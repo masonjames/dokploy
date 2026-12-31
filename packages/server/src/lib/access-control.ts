@@ -261,6 +261,14 @@ export const apiKeyUpdateOnlyRole = ac.newRole({
 	deployment: ["read", "create"],
 });
 
+export const API_KEY_DB_SNAPSHOT_ROLE = "apiKey:dbSnapshot";
+
+/**
+ * DB-snapshot API keys: create, list, restore and delete Dokploy database
+ * snapshots. The API refuses every other procedure before anything else runs.
+ */
+export const apiKeyDbSnapshotRole = ac.newRole({});
+
 /**
  * Observer role — fixed-service release observation only.
  * Service scoping is enforced separately by checkServicePermissionAndAccess.

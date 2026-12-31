@@ -22,6 +22,7 @@ import {
 } from "@dokploy/server/lib/audit-stream";
 import { validateApiRequest } from "@dokploy/server/lib/auth";
 import {
+	isDbSnapshotAccess,
 	isUpdateOnlyAccess,
 	type RestrictedApiKey,
 	runWithApiKey,
@@ -298,6 +299,7 @@ const ROUTERS_CLOSED_TO_RESTRICTED_API_KEYS = [
 	"licenseKey.",
 	"stripe.",
 	"cloudServer.",
+	"dbSnapshot.",
 	"mcp.",
 ];
 
@@ -318,6 +320,13 @@ const PATHS_OPEN_TO_UPDATE_ONLY_API_KEYS = new Set([
 	"serviceImage.status",
 ]);
 
+const PATHS_OPEN_TO_DB_SNAPSHOT_API_KEYS = new Set([
+	"dbSnapshot.create",
+	"dbSnapshot.list",
+	"dbSnapshot.restore",
+	"dbSnapshot.delete",
+]);
+
 const restrictedApiKeyProcedure = delegatedAccessProcedure.use(
 	async ({ ctx, path, type, next }) => {
 		const apiKey = ctx.session?.restrictedApiKey;
@@ -333,7 +342,16 @@ const restrictedApiKeyProcedure = delegatedAccessProcedure.use(
 			});
 		}
 
+		const isDbSnapshot = isDbSnapshotAccess(apiKey.access);
+		if (isDbSnapshot && !PATHS_OPEN_TO_DB_SNAPSHOT_API_KEYS.has(path)) {
+			throw new TRPCError({
+				code: "FORBIDDEN",
+				message: "This action is not available to DB-snapshot API keys",
+			});
+		}
+
 		if (
+			!isDbSnapshot &&
 			!PATHS_OPEN_TO_RESTRICTED_API_KEYS.has(path) &&
 			ROUTERS_CLOSED_TO_RESTRICTED_API_KEYS.some((router) =>
 				path.startsWith(router),

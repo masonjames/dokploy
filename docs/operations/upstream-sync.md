@@ -53,7 +53,7 @@ checks and opens a pull request.
 | `packages/server/src/services/*`, builders | The fork's `withHostBuildAdmission` block around every pull and build. Put upstream's new steps inside it if they pull or build, and after it if not. |
 | Web server code and settings pages | Both Traefik and Caddy. A new Traefik action needs a Caddy version or a refusal on Caddy servers. |
 | `replacements/` folders | The fork's own code. The sync drops upstream's `proprietary` folders, which the fork may not ship. When upstream's open code calls something new in them, add a version to `replacements` that behaves as Dokploy does without a license, and import from there. |
-| API key access, `trpc.ts`, deployment queue | The list of procedures open to [update-only keys](update-only-key.md), checked before anything else, and the deployment ID that travels from the queue to `createDeployment` and `createDeploymentCompose`. |
+| API key access, `trpc.ts`, deployment queue | The lists of procedures open to [update-only keys](update-only-key.md) and [DB-snapshot keys](db-snapshot-key.md), checked before anything else, and the deployment ID that travels from the queue to `createDeployment` and `createDeploymentCompose`. |
 | `pnpm-lock.yaml` | Upstream's file, then `pnpm install --lockfile-only` to add the fork's overrides. |
 | `drizzle/meta/_journal.json` | Upstream's numbers and timestamps. Renumber a fork migration that production has not applied. Never change one that it has. |
 | `drizzle/fork/` | The fork's own migrations. They run after Dokploy's and are recorded in their own table, so the numbers never collide. Their columns are also in Dokploy's latest snapshot, and the sync carries them forward. |
