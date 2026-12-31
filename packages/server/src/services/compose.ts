@@ -285,11 +285,13 @@ const runWithComposeLimits = async (
 
 export const deployCompose = async ({
 	composeId,
+	deploymentId,
 	titleLog = "Manual deployment",
 	descriptionLog = "",
 	freshVolumes = false,
 }: {
 	composeId: string;
+	deploymentId?: string;
 	titleLog: string;
 	descriptionLog: string;
 	freshVolumes?: boolean;
@@ -298,6 +300,7 @@ export const deployCompose = async ({
 
 	const buildLink = `${await getDokployUrl()}/project/${compose.environment.projectId}?environmentId=${compose.environmentId}&service=${compose.composeId}&tab=deployments`;
 	const deployment = await createDeploymentCompose({
+		deploymentId,
 		composeId: composeId,
 		title: titleLog,
 		description: descriptionLog,

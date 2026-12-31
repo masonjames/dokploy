@@ -1,9 +1,18 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { IS_CLOUD, paths } from "@dokploy/server/constants";
+import { ENCRYPTION_KEY_BACKUP_FILE } from "@dokploy/server/lib/encryption";
+import {
+	DOKPLOY_RESET_SQL,
+	TERMINATE_OTHERS_SQL,
+} from "@dokploy/server/services/db-snapshot";
 import type { Destination } from "@dokploy/server/services/destination";
 import { reloginAllRegistries } from "@dokploy/server/services/registry";
+import {
+	assertDokployReloadSupported,
+	reloadDockerResource,
+} from "@dokploy/server/services/settings";
 import { quote } from "shell-quote";
 import {
 	getDownloadRemote,
@@ -11,6 +20,17 @@ import {
 	getS3CredentialsOptions,
 } from "../backups/utils";
 import { execAsync } from "../process/execAsync";
+
+const RESTART_DELAY_MS = 3000;
+
+// Kept when the backup has no copy: backups leave these out, or they belong to
+// the running server.
+const KEPT_PATHS = [
+	`/${ENCRYPTION_KEY_BACKUP_FILE}`,
+	"/volume-backups/***",
+	"/db-snapshots/***",
+	"/agent/***",
+];
 
 export const restoreWebServerBackup = async (
 	destination: Destination,
@@ -94,60 +114,54 @@ export const restoreWebServerBackup = async (
 
 			const postgresContainerId = postgresContainer.trim();
 
-			emit("Copying backup file into container...");
-			await execAsync(
-				`docker cp ${tempDir}/database.sql ${postgresContainerId}:/tmp/database.sql`,
-			);
+			const containerDump = `/tmp/${basename(tempDir)}.dump`;
+			const containerSql = `/tmp/${basename(tempDir)}.sql`;
+			const psql = `docker exec ${postgresContainerId} psql -U dokploy -d dokploy -v ON_ERROR_STOP=1 -q`;
 
-			emit("Checking database backup...");
 			try {
+				emit("Copying backup file into container...");
 				await execAsync(
-					`docker exec ${postgresContainerId} pg_restore --list /tmp/database.sql > /dev/null`,
+					`docker cp ${tempDir}/database.sql ${postgresContainerId}:${containerDump}`,
 				);
-			} catch {
-				throw new Error("Database file is not a valid backup");
+
+				// Reads the whole archive, so a damaged one fails before any change.
+				emit("Checking database backup...");
+				try {
+					await execAsync(
+						`docker exec ${postgresContainerId} pg_restore --no-owner --no-privileges -f ${containerSql} ${containerDump}`,
+					);
+				} catch {
+					throw new Error("Database file is not a valid backup");
+				}
+
+				emit("Disconnecting other users from database...");
+				await execAsync(
+					`${psql} -c ${quote([TERMINATE_OTHERS_SQL])} > /dev/null`,
+				);
+
+				// One transaction in the existing database: a failure leaves the
+				// current data. Dropping the database would close the release worker's
+				// connection, and Dokploy exits when it loses that.
+				emit("Running database restore...");
+				await execAsync(
+					`${psql} --single-transaction -c ${quote(["SET lock_timeout = '30s'; SET client_min_messages = warning"])} -c ${quote([DOKPLOY_RESET_SQL])} -f ${containerSql} > /dev/null`,
+				);
+			} finally {
+				emit("Cleaning up container temp files...");
+				await execAsync(
+					`docker exec ${postgresContainerId} rm -f ${containerDump} ${containerSql}`,
+				).catch((cleanupError) =>
+					console.error("Failed to remove the database dump:", cleanupError),
+				);
 			}
 
-			emit("Restoring filesystem...");
-			emit(`Copying from ${tempDir}/filesystem/* to ${BASE_PATH}/`);
-
-			emit("Cleaning target directory...");
-			await execAsync(`rm -rf "${BASE_PATH}/"*`);
-
-			emit("Setting up target directory...");
-			await execAsync(`mkdir -p "${BASE_PATH}"`);
-
-			emit("Copying files...");
-			await execAsync(`cp -rp "${tempDir}/filesystem/"* "${BASE_PATH}/"`);
-
-			emit("Starting database restore...");
-
-			// Drop and recreate database
-			emit("Disconnecting all users from database...");
+			// Updates directories in place: running containers mount some of them,
+			// and would keep an empty, deleted one if it were recreated.
+			emit(`Restoring filesystem to ${BASE_PATH}/...`);
 			await execAsync(
-				`docker exec ${postgresContainerId} psql -U dokploy postgres -c "SELECT pg_terminate_backend(pg_stat_activity.pid) FROM pg_stat_activity WHERE pg_stat_activity.datname = 'dokploy' AND pid <> pg_backend_pid();"`,
-			);
-
-			emit("Dropping existing database...");
-			await execAsync(
-				`docker exec ${postgresContainerId} psql -U dokploy postgres -c "DROP DATABASE IF EXISTS dokploy;"`,
-			);
-
-			emit("Creating fresh database...");
-			await execAsync(
-				`docker exec ${postgresContainerId} psql -U dokploy postgres -c "CREATE DATABASE dokploy;"`,
-			);
-
-			// Restore from the copied file
-			emit("Running database restore...");
-			await execAsync(
-				`docker exec ${postgresContainerId} pg_restore -v -U dokploy -d dokploy /tmp/database.sql`,
-			);
-
-			// Cleanup the temporary file in the container
-			emit("Cleaning up container temp file...");
-			await execAsync(
-				`docker exec ${postgresContainerId} rm /tmp/database.sql`,
+				`mkdir -p "${BASE_PATH}" && rsync -a --checksum --delete ${KEPT_PATHS.map(
+					(path) => `--filter=${quote([`P ${path}`])}`,
+				).join(" ")} "${tempDir}/filesystem/" "${BASE_PATH}/"`,
 			);
 
 			// Docker credentials are not part of the backup, restore them from the DB
@@ -163,6 +177,7 @@ export const restoreWebServerBackup = async (
 			}
 
 			emit("Restore completed successfully!");
+			restartDokploy(emit);
 		} finally {
 			// Cleanup
 			emit("Cleaning up temporary files...");
@@ -179,4 +194,22 @@ export const restoreWebServerBackup = async (
 		);
 		throw error;
 	}
+};
+
+// A backup of an older version needs the migrations that run at startup.
+const restartDokploy = (emit: (log: string) => void) => {
+	try {
+		assertDokployReloadSupported();
+	} catch {
+		emit(
+			"Restart Dokploy now, through this server's release process, to finish the restore.",
+		);
+		return;
+	}
+	emit("Dokploy restarts in a few seconds to finish the restore.");
+	setTimeout(() => {
+		reloadDockerResource("dokploy").catch((error) =>
+			console.error("Failed to restart Dokploy after the restore:", error),
+		);
+	}, RESTART_DELAY_MS);
 };

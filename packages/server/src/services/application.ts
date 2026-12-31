@@ -232,10 +232,12 @@ const getCloneCommand = async (
 
 export const deployApplication = async ({
 	applicationId,
+	deploymentId,
 	titleLog = "Manual deployment",
 	descriptionLog = "",
 }: {
 	applicationId: string;
+	deploymentId?: string;
 	titleLog: string;
 	descriptionLog: string;
 }) => {
@@ -248,6 +250,7 @@ export const deployApplication = async ({
 
 	const buildLink = `${await getDokployUrl()}/project/${application.environment.projectId}?environmentId=${application.environmentId}&service=${application.applicationId}&tab=deployments`;
 	const deployment = await createDeployment({
+		deploymentId,
 		applicationId: applicationId,
 		title: titleLog,
 		description: descriptionLog,

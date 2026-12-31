@@ -153,3 +153,6 @@ export const paths = (isServer = false) => {
 		PATCH_REPOS_PATH: `${BASE_PATH}/patch-repos`,
 	};
 };
+
+/** Dokploy exits when it loses the connection that holds this advisory lock. */
+export const IMMUTABLE_RELEASE_WORKER_LOCK = 2026082701;
