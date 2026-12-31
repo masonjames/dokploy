@@ -45,6 +45,9 @@ checks and opens a pull request.
    [candidate preflight](https://github.com/masonjames/platform-infra/blob/main/docs/runbooks/workflows/dokploy-fork-candidate-preflight.md)
    for the 72-hour cooldown and the migration rehearsal. Deployment needs its own
    approval.
+4. Publish the image with two tags, the full commit and the upstream version, and
+   make a GitHub release of that commit with the same version. When the cooldown
+   ends, put the new digest in `install.sh` and the version in the README's table.
 
 ## Usual conflicts
 
