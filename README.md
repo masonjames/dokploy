@@ -72,6 +72,7 @@ Accounts, projects and Traefik stay as they are.
 | --- | --- |
 | `6744dfba` | v0.32.0 |
 | `abff6f8c` | v0.32.1 |
+| `ba8afdc6` | v0.32.1, plus update-only and database snapshot keys, and a safe web server restore |
 
 Do not use upstream's install or update script on a server that runs the fork: it installs upstream Dokploy. The panel's own update button is turned off for the same reason.
 
