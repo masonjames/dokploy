@@ -12,6 +12,10 @@ vi.mock("@dokploy/server/db", () => ({
 	},
 }));
 
+vi.mock("@dokploy/server/utils/caddy/sync", () => ({
+	syncAllCaddyInBackground: vi.fn(),
+}));
+
 const { deleteProject } = await import("@dokploy/server/services/project");
 
 beforeEach(() => {
