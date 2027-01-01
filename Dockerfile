@@ -4,12 +4,13 @@ ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN npm install -g npm@12.0.1 pnpm@10.34.10
 
-FROM docker:29.7.2-cli@sha256:3f4743208d2338c934d7b8bcfbe1bb54c0b2355c510ad5e0f31c0c4a54bd704e AS docker-cli
+FROM docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 AS docker-cli
 
-FROM --platform=$BUILDPLATFORM golang:1.26.6-bookworm@sha256:116d58cbd88c1297624acc6e967a060012422bacf9930927e23fb719189c6f36 AS patched-tools
+FROM --platform=$BUILDPLATFORM golang:1.26.12-bookworm@sha256:d82c8c8dab5c865232fec0667bc1d1e7796800739ec1cac0c9ba88dd744adeb0 AS patched-tools
 # All patched tools disable CGO and target the existing Linux AMD64 release.
 ENV GOOS=linux GOARCH=amd64
-ARG X_CRYPTO_VERSION=v0.56.0
+ARG X_CRYPTO_VERSION=v0.62.0
+ARG X_NET_VERSION=v0.65.0
 
 ARG RCLONE_REVISION=687d264b689b8c49a67e2e52a8a5e0caa01c04ce
 RUN git clone --filter=blob:none https://github.com/rclone/rclone.git /src/rclone \
@@ -18,7 +19,7 @@ RUN git clone --filter=blob:none https://github.com/rclone/rclone.git /src/rclon
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     cd /src/rclone \
-    && go get "golang.org/x/crypto@$X_CRYPTO_VERSION" \
+    && go get "golang.org/x/crypto@$X_CRYPTO_VERSION" "golang.org/x/net@$X_NET_VERSION" \
     && CGO_ENABLED=0 go build -trimpath -ldflags "-s -X github.com/rclone/rclone/fs.Version=v1.75.1" -o /out/rclone .
 
 ARG KANIKO_VERSION=v1.25.20
@@ -29,7 +30,7 @@ RUN git clone --filter=blob:none https://github.com/buildpacks/pack.git /src/pac
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     cd /src/pack \
-    && go get "golang.org/x/crypto@$X_CRYPTO_VERSION" "github.com/chainguard-dev/kaniko@$KANIKO_VERSION" \
+    && go get "golang.org/x/crypto@$X_CRYPTO_VERSION" "golang.org/x/net@$X_NET_VERSION" "github.com/chainguard-dev/kaniko@$KANIKO_VERSION" \
     && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/buildpacks/pack/pkg/client.Version=0.40.9" -o /out/pack .
 
 ARG BUILDX_REVISION=1d8dde89b8aba914e05e45366770736fea1fd690
@@ -39,7 +40,7 @@ RUN git clone --filter=blob:none https://github.com/docker/buildx.git /src/build
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     cd /src/buildx \
-    && GOFLAGS=-mod=mod go get "golang.org/x/crypto@$X_CRYPTO_VERSION" \
+    && GOFLAGS=-mod=mod go get "golang.org/x/crypto@$X_CRYPTO_VERSION" "golang.org/x/net@$X_NET_VERSION" \
     && CGO_ENABLED=0 GOFLAGS=-mod=mod go build -trimpath -ldflags "-s -w -X github.com/docker/buildx/version.Version=v0.36.1 -X github.com/docker/buildx/version.Revision=$BUILDX_REVISION -X github.com/docker/buildx/version.Package=github.com/docker/buildx" -o /out/docker-buildx ./cmd/buildx
 
 ARG COMPOSE_REVISION=870908cc8f07f5e90acdf5d34dd1b96a4fe51d16
@@ -49,11 +50,34 @@ RUN git clone --filter=blob:none https://github.com/docker/compose.git /src/comp
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     cd /src/compose \
-    && go get "golang.org/x/crypto@$X_CRYPTO_VERSION" \
+    && go get "golang.org/x/crypto@$X_CRYPTO_VERSION" "golang.org/x/net@$X_NET_VERSION" \
     && CGO_ENABLED=0 go build -trimpath -ldflags "-w -X github.com/docker/compose/v5/internal.Version=v5.5.0" -o /out/docker-compose ./cmd
 
-RUN set -eu; for binary in rclone pack docker-buildx docker-compose; do \
-      go version -m "/out/$binary" | grep -Eq 'dep[[:space:]]+golang.org/x/crypto[[:space:]]+v0\.56\.0'; \
+# Railpack's release and Debian's git-lfs are built with Go versions that have known vulnerabilities.
+ARG RAILPACK_REVISION=a42cbf5a4c0879cfbb60c08330321c53521a0bfd
+RUN git clone --filter=blob:none https://github.com/railwayapp/railpack.git /src/railpack \
+    && git -C /src/railpack checkout "$RAILPACK_REVISION" \
+    && test "$(git -C /src/railpack rev-parse HEAD)" = "$RAILPACK_REVISION"
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    cd /src/railpack \
+    && go get "golang.org/x/crypto@$X_CRYPTO_VERSION" "golang.org/x/net@$X_NET_VERSION" \
+    && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=0.39.0 -X main.commit=$RAILPACK_REVISION" -o /out/railpack ./cmd/cli
+
+ARG GIT_LFS_REVISION=a662a6dbfedf706cfa9fc7a5b7bcc7ba2e2c8a65
+RUN git clone --filter=blob:none https://github.com/git-lfs/git-lfs.git /src/git-lfs \
+    && git -C /src/git-lfs checkout "$GIT_LFS_REVISION" \
+    && test "$(git -C /src/git-lfs rev-parse HEAD)" = "$GIT_LFS_REVISION"
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    cd /src/git-lfs \
+    && go get "golang.org/x/crypto@$X_CRYPTO_VERSION" "golang.org/x/net@$X_NET_VERSION" \
+    && GOOS= GOARCH= go generate ./commands ./tr \
+    && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/git-lfs/git-lfs/v3/config.GitCommit=$GIT_LFS_REVISION" -o /out/git-lfs .
+
+RUN set -eu; for binary in rclone pack docker-buildx docker-compose railpack git-lfs; do \
+      go version -m "/out/$binary" | grep -Eq 'dep[[:space:]]+golang.org/x/crypto[[:space:]]+v0\.62\.0'; \
+      go version -m "/out/$binary" | grep -Eq 'dep[[:space:]]+golang.org/x/net[[:space:]]+v0\.65\.0'; \
       go version -m "/out/$binary" | grep -Eq 'build[[:space:]]+GOOS=linux'; \
       go version -m "/out/$binary" | grep -Eq 'build[[:space:]]+GOARCH=amd64'; \
     done; \
@@ -111,8 +135,7 @@ ENV NODE_ENV=production
 
 RUN apt-get update \
     && apt-get upgrade -y \
-    && apt-get install -y tini curl unzip zip apache2-utils iproute2 rsync git-lfs python3 procps util-linux \
-    && git lfs install \
+    && apt-get install -y tini curl unzip zip apache2-utils iproute2 rsync git python3 procps util-linux \
     && rm -rf /var/lib/apt/lists/*
 
 COPY apps/dokploy/docker/build-admission/host-capacity-gate /usr/local/bin/dokploy-host-capacity-gate
@@ -134,6 +157,8 @@ COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=patched-tools /out/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
 COPY --from=patched-tools /out/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 COPY --from=patched-tools /out/rclone /usr/local/bin/rclone
+COPY --from=patched-tools /out/git-lfs /usr/local/bin/git-lfs
+RUN git lfs install --system
 
 # Install Nixpacks
 ARG NIXPACKS_VERSION=1.41.0
@@ -143,8 +168,7 @@ RUN curl -sSL https://nixpacks.com/install.sh -o install.sh \
     && rm install.sh
 
 # Install Railpack
-ARG RAILPACK_VERSION=0.39.0
-RUN curl -sSL https://railpack.com/install.sh | bash
+COPY --from=patched-tools /out/railpack /usr/local/bin/railpack
 
 # Install buildpacks
 COPY --from=patched-tools /out/pack /usr/local/bin/pack
