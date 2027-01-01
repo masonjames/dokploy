@@ -214,8 +214,10 @@ while true; do
 done
 
 ${exec}
+EXIT_CODE=$?
 
 echo "Execution completed."
+exit $EXIT_CODE
 `;
 
 // Keep fallback proxies and their images available for rollback. Never force removal:
@@ -570,7 +572,10 @@ export const prepareEnvironmentVariables = (
 	const environmentVars = parse(environmentEnv ?? "");
 	const serviceVars = parse(serviceEnv ?? "");
 
-	const resolvedVars = Object.entries(serviceVars).map(([key, value]) => {
+	const resolvedVars = new Map<string, string>();
+	const resolveVariable = (key: string, value: string): string => {
+		// A circular reference finds this placeholder, so it stays as it is
+		resolvedVars.set(key, `\${{${key}}}`);
 		let resolvedValue = value;
 
 		// Replace project variables
@@ -603,16 +608,21 @@ export const prepareEnvironmentVariables = (
 
 		// Replace self-references (service variables)
 		resolvedValue = resolvedValue.replace(/\$\{\{(.*?)\}\}/g, (_, ref) => {
-			if (serviceVars[ref] !== undefined) {
-				return serviceVars[ref];
+			const referencedValue = serviceVars[ref];
+			if (referencedValue === undefined) {
+				throw new Error(`Invalid service environment variable: ${ref}`);
 			}
-			throw new Error(`Invalid service environment variable: ${ref}`);
+			return resolvedVars.get(ref) ?? resolveVariable(ref, referencedValue);
 		});
 
-		return `${key}=${resolvedValue}`;
-	});
+		resolvedVars.set(key, resolvedValue);
+		return resolvedValue;
+	};
 
-	return resolvedVars;
+	return Object.entries(serviceVars).map(
+		([key, value]) =>
+			`${key}=${resolvedVars.get(key) ?? resolveVariable(key, value)}`,
+	);
 };
 
 export const prepareEnvironmentVariablesForShell = (
@@ -1022,7 +1032,7 @@ export const getServiceContainer = async (
 };
 
 export const getComposeContainer = async (
-	compose: Compose,
+	compose: Pick<Compose, "appName" | "composeType" | "serverId">,
 	serviceName: string,
 ) => {
 	try {

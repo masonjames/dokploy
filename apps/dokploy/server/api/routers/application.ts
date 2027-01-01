@@ -14,6 +14,7 @@ import {
 	findEnvironmentById,
 	findPreviewDeploymentsByApplicationId,
 	findProjectById,
+	finishRunningDeployment,
 	generateTraefikMeDomain,
 	getAccessibleServerIds,
 	getApplicationRuntimeStatus,
@@ -44,7 +45,6 @@ import {
 	unzipDrop,
 	updateApplication,
 	updateApplicationStatus,
-	updateDeploymentStatus,
 	withHostBuildAdmission,
 	writeConfig,
 	writeConfigRemote,
@@ -1432,12 +1432,7 @@ export const applicationRouter = createTRPCRouter({
 				try {
 					await updateApplicationStatus(input.applicationId, "idle");
 
-					if (application.deployments[0]) {
-						await updateDeploymentStatus(
-							application.deployments[0].deploymentId,
-							"done",
-						);
-					}
+					await finishRunningDeployment(input.applicationId, "application");
 
 					await cancelDeployment({
 						applicationId: input.applicationId,
