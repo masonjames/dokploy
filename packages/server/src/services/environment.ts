@@ -2,11 +2,12 @@ import { db } from "@dokploy/server/db";
 import {
 	type apiCreateEnvironment,
 	type apiDuplicateEnvironment,
+	deployments,
 	environments,
 } from "@dokploy/server/db/schema";
 import { syncAllCaddyInBackground } from "@dokploy/server/utils/caddy/sync";
 import { TRPCError } from "@trpc/server";
-import { asc, eq } from "drizzle-orm";
+import { asc, desc, eq, inArray, or } from "drizzle-orm";
 import type { z } from "zod";
 
 export type Environment = typeof environments.$inferSelect;
@@ -58,11 +59,6 @@ export const findEnvironmentById = async (environmentId: string) => {
 			applications: {
 				with: {
 					mounts: { columns: mountColumns },
-					deployments: {
-						columns: { startedAt: true, status: true },
-						orderBy: (deployment, { desc }) => [desc(deployment.createdAt)],
-						limit: 1,
-					},
 					domains: {
 						columns: { host: true },
 						orderBy: (domain, { asc }) => [asc(domain.createdAt)],
@@ -190,11 +186,6 @@ export const findEnvironmentById = async (environmentId: string) => {
 			compose: {
 				with: {
 					mounts: { columns: mountColumns },
-					deployments: {
-						columns: { startedAt: true, status: true },
-						orderBy: (deployment, { desc }) => [desc(deployment.createdAt)],
-						limit: 1,
-					},
 					domains: {
 						columns: { host: true },
 						orderBy: (domain, { asc }) => [asc(domain.createdAt)],
@@ -252,6 +243,56 @@ export const findEnvironmentById = async (environmentId: string) => {
 		});
 	}
 	return environment;
+};
+
+export const findEnvironmentWithLastDeployments = async (
+	environmentId: string,
+) => {
+	const environment = await findEnvironmentById(environmentId);
+	const applicationIds = environment.applications.map((a) => a.applicationId);
+	const composeIds = environment.compose.map((c) => c.composeId);
+
+	const lastDeployments =
+		applicationIds.length + composeIds.length === 0
+			? []
+			: await db
+					.selectDistinctOn(
+						[deployments.applicationId, deployments.composeId],
+						{
+							applicationId: deployments.applicationId,
+							composeId: deployments.composeId,
+							startedAt: deployments.startedAt,
+							status: deployments.status,
+						},
+					)
+					.from(deployments)
+					.where(
+						or(
+							inArray(deployments.applicationId, applicationIds),
+							inArray(deployments.composeId, composeIds),
+						),
+					)
+					.orderBy(
+						deployments.applicationId,
+						deployments.composeId,
+						desc(deployments.createdAt),
+					);
+
+	return {
+		...environment,
+		applications: environment.applications.map((application) => ({
+			...application,
+			deployments: lastDeployments
+				.filter((d) => d.applicationId === application.applicationId)
+				.map(({ startedAt, status }) => ({ startedAt, status })),
+		})),
+		compose: environment.compose.map((compose) => ({
+			...compose,
+			deployments: lastDeployments
+				.filter((d) => d.composeId === compose.composeId)
+				.map(({ startedAt, status }) => ({ startedAt, status })),
+		})),
+	};
 };
 
 export const findEnvironmentsByProjectId = async (projectId: string) => {
@@ -317,8 +358,20 @@ export const findEnvironmentsByProjectId = async (projectId: string) => {
 	return projectEnvironments;
 };
 
-const environmentHasServices = (
-	env: Awaited<ReturnType<typeof findEnvironmentById>>,
+export const environmentHasServices = (
+	env: Partial<
+		Record<
+			| "applications"
+			| "compose"
+			| "libsql"
+			| "mariadb"
+			| "mongo"
+			| "mysql"
+			| "postgres"
+			| "redis",
+			unknown[]
+		>
+	>,
 ) => {
 	return (
 		(env.applications?.length ?? 0) > 0 ||

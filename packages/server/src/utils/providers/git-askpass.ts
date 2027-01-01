@@ -77,8 +77,7 @@ export const getAuthenticatedGitCloneCommand = ({
 	// A fork's branch doesn't exist in this repository, but GitHub exposes every pull request here as refs/pull/<n>/head.
 	const checkout = pullRequestNumber
 		? [
-				`${git} init -q`,
-				`${git} remote add origin ${shellQuote(safeCloneUrl)}`,
+				`git clone --no-checkout --depth 1 -- ${shellQuote(safeCloneUrl)} ${shellQuote(outputPath)}`,
 				`${git} fetch --depth 1 --progress origin ${shellQuote(`refs/pull/${pullRequestNumber}/head`)}`,
 				`${git} checkout -q FETCH_HEAD`,
 				...(enableSubmodules

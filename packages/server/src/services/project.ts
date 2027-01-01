@@ -14,7 +14,10 @@ import { syncAllCaddyInBackground } from "@dokploy/server/utils/caddy/sync";
 import { TRPCError } from "@trpc/server";
 import { desc, eq } from "drizzle-orm";
 import type { z } from "zod";
-import { createProductionEnvironment } from "./environment";
+import {
+	createProductionEnvironment,
+	environmentHasServices,
+} from "./environment";
 
 export type Project = typeof projects.$inferSelect;
 
@@ -212,6 +215,15 @@ export const findProjectById = async (projectId: string) => {
 };
 
 export const deleteProject = async (projectId: string) => {
+	const { environments } = await findProjectById(projectId);
+	if (environments.some(environmentHasServices)) {
+		throw new TRPCError({
+			code: "BAD_REQUEST",
+			message:
+				"Cannot delete project: it has active services. Delete all services first.",
+		});
+	}
+
 	const project = await db
 		.delete(projects)
 		.where(eq(projects.projectId, projectId))

@@ -18,6 +18,7 @@ import {
 	findEnvironmentById,
 	findProjectById,
 	findServerById,
+	finishRunningDeployment,
 	getAccessibleServerIds,
 	getComposeContainer,
 	getContainerLogs,
@@ -35,7 +36,6 @@ import {
 	stopCompose,
 	syncCaddyInBackground,
 	updateCompose,
-	updateDeploymentStatus,
 	withHostBuildAdmission,
 } from "@dokploy/server";
 import { paths } from "@dokploy/server/constants";
@@ -1183,12 +1183,7 @@ export const composeRouter = createTRPCRouter({
 						composeStatus: "idle",
 					});
 
-					if (compose.deployments[0]) {
-						await updateDeploymentStatus(
-							compose.deployments[0].deploymentId,
-							"done",
-						);
-					}
+					await finishRunningDeployment(input.composeId, "compose");
 
 					await cancelDeployment({
 						composeId: input.composeId,
