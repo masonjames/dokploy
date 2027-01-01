@@ -107,20 +107,21 @@ assert re.search(
     re.MULTILINE,
 )
 assert re.search(
-    r"^FROM docker:29\.7\.2-cli@sha256:[0-9a-f]{64} AS docker-cli$",
+    r"^FROM docker:29\.10\.2-cli@sha256:[0-9a-f]{64} AS docker-cli$",
     dockerfile,
     re.MULTILINE,
 )
 assert re.search(
-    r"^FROM --platform=\$BUILDPLATFORM golang:1\.26\.6-bookworm@sha256:[0-9a-f]{64} AS patched-tools$",
+    r"^FROM --platform=\$BUILDPLATFORM golang:1\.26\.12-bookworm@sha256:[0-9a-f]{64} AS patched-tools$",
     dockerfile,
     re.MULTILINE,
 )
-assert "ARG X_CRYPTO_VERSION=v0.56.0" in dockerfile
+assert "ARG X_CRYPTO_VERSION=v0.62.0" in dockerfile
+assert "ARG X_NET_VERSION=v0.65.0" in dockerfile
 assert "ARG KANIKO_VERSION=v1.25.20" in dockerfile
 assert "go version -m /out/pack | grep -Eq 'dep[[:space:]]+github.com/chainguard-dev/kaniko[[:space:]]+v1\\.25\\.20'" in dockerfile
 pack_build = dockerfile.split("cd /src/pack", 1)[1].split("ARG BUILDX_REVISION", 1)[0]
-assert 'go get "golang.org/x/crypto@$X_CRYPTO_VERSION" "github.com/chainguard-dev/kaniko@$KANIKO_VERSION"' in pack_build
+assert 'go get "golang.org/x/crypto@$X_CRYPTO_VERSION" "golang.org/x/net@$X_NET_VERSION" "github.com/chainguard-dev/kaniko@$KANIKO_VERSION"' in pack_build
 assert dockerfile.count('"github.com/chainguard-dev/kaniko@$KANIKO_VERSION"') == 1
 assert "ARG RCLONE_REVISION=687d264b689b8c49a67e2e52a8a5e0caa01c04ce" in dockerfile
 assert "ARG PACK_REVISION=8210eb15f191cad25a3f7745618417270ec07709" in dockerfile
@@ -128,8 +129,10 @@ assert "ARG BUILDX_REVISION=1d8dde89b8aba914e05e45366770736fea1fd690" in dockerf
 assert "ARG COMPOSE_REVISION=870908cc8f07f5e90acdf5d34dd1b96a4fe51d16" in dockerfile
 assert "get.docker.com" not in dockerfile
 assert "rclone.org/install.sh" not in dockerfile
-assert "ARG RAILPACK_VERSION=0.39.0" in dockerfile
-for binary in ("docker-buildx", "docker-compose", "rclone", "pack"):
+assert "railpack.com/install.sh" not in dockerfile
+assert "ARG RAILPACK_REVISION=a42cbf5a4c0879cfbb60c08330321c53521a0bfd" in dockerfile
+assert "ARG GIT_LFS_REVISION=a662a6dbfedf706cfa9fc7a5b7bcc7ba2e2c8a65" in dockerfile
+for binary in ("docker-buildx", "docker-compose", "rclone", "pack", "railpack", "git-lfs"):
     assert f"COPY --from=patched-tools /out/{binary} " in dockerfile
 assert 'org.opencontainers.image.revision="$SOURCE_REVISION"' in dockerfile
 assert dockerfile.index("COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs ./") < dockerfile.index("pnpm install --frozen-lockfile")

@@ -74,7 +74,6 @@ export const findLibsqlById = async (libsqlId: string) => {
 							encryptionKey: false,
 						},
 					},
-					deployments: true,
 				},
 			},
 		},
