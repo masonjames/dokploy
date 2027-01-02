@@ -20,6 +20,10 @@ const SENSITIVE_FIELDS: Record<DnsProviderConfig["providerType"], string[]> = {
 	porkbun: ["secretApiKey"],
 	infomaniak: ["apiToken"],
 	ovh: ["applicationSecret", "consumerKey"],
+	hetzner: ["apiToken"],
+	digitalocean: ["apiToken"],
+	hostinger: ["apiToken"],
+	parspack: ["apiToken"],
 };
 
 export const maskDnsProviderConfig = (
